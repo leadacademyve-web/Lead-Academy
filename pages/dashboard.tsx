@@ -703,10 +703,11 @@ export default function DashboardPage() {
   const [tradeJournalView, setTradeJournalView] = useState<'resumen' | 'simulador'>('resumen');
   const [simCapital, setSimCapital] = useState('1000');
   const [simMode, setSimMode] = useState<'fixed' | 'protected' | 'compound'>('fixed');
-  const [simFixedAmount, setSimFixedAmount] = useState('500');
+  const [simTp, setSimTp] = useState('12');
+  const [simSl, setSimSl] = useState('15');
   const [simPercent, setSimPercent] = useState('50');
   const [simStrategy, setSimStrategy] = useState<'ALL' | TradeStrategy>('ALL');
-  const [simOptionType, setSimOptionType] = useState<'ALL' | TradeOptionType>('ALL');
+  const [simOptionType, setSimOptionType] = useState<'ALL' | 'NONE' | TradeOptionType>('ALL');
   const [simStartDate, setSimStartDate] = useState('');
   const [simEndDate, setSimEndDate] = useState('');
   const [tradeJournalLoading, setTradeJournalLoading] = useState(false);
@@ -720,10 +721,6 @@ export default function DashboardPage() {
   const [portalConfirmWorking, setPortalConfirmWorking] = useState(false);
   const [educationalTradeCount, setEducationalTradeCount] = useState('1000');
   const [educationalWinRate, setEducationalWinRate] = useState('86');
-  const [educationalGainMin, setEducationalGainMin] = useState('12');
-  const [educationalGainMax, setEducationalGainMax] = useState('15');
-  const [educationalLossMin, setEducationalLossMin] = useState('10');
-  const [educationalLossMax, setEducationalLossMax] = useState('20');
 
   const [capitalCurveHoverIndex, setCapitalCurveHoverIndex] = useState<number | null>(null);
   const [capitalCurveDragging, setCapitalCurveDragging] = useState(false);
@@ -1019,15 +1016,14 @@ useEffect(()=>{
     const clamp = (v: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, Number(v.replace(',', '.')) || 0));
     const n = Math.round(clamp(educationalTradeCount, 10, 1000));
     const wins = Math.round(n * clamp(educationalWinRate, 0, 100) / 100);
-    const g0 = clamp(educationalGainMin, 0.1, 100), g1 = Math.max(g0, clamp(educationalGainMax, 0.1, 100));
-    const l0 = clamp(educationalLossMin, 0.1, 100), l1 = Math.max(l0, clamp(educationalLossMax, 0.1, 100));
+    const g0 = clamp(simTp, 1, 100), l0 = clamp(simSl, 1, 100);
     let seed = 41729;
     const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
     const outcomes = Array.from({length:n}, (_, i) => i < wins);
     for (let i=n-1;i>0;i--) { const j=Math.floor(random()*(i+1)); [outcomes[i],outcomes[j]]=[outcomes[j],outcomes[i]]; }
     const start = Date.UTC(2026,0,5,15);
-    return outcomes.map((win,i): LiveTrade => ({id:`sim-${i}`,ticker:'SIM',option_type:random()<0.5?'CALL':'PUT',strategy:tradeStrategies[i%tradeStrategies.length] || 'Simulación',result_pct:win?g0+random()*(g1-g0):-(l0+random()*(l1-l0)),created_at:new Date(start+Math.floor(i/3)*86400000+(i%3)*3600000).toISOString(),trade_source:'EDUCATIONAL'})).reverse();
-  }, [storedTrades, personalTradeJournal, tradeJournalMode, educationalTradeCount, educationalWinRate, educationalGainMin, educationalGainMax, educationalLossMin, educationalLossMax, tradeStrategies]);
+    return outcomes.map((win,i): LiveTrade => ({id:`sim-${i}`,ticker:'SIM',option_type:random()<0.5?'CALL':'PUT',strategy:tradeStrategies[i%tradeStrategies.length] || 'Simulación',result_pct:win?g0:-l0,created_at:new Date(start+Math.floor(i/3)*86400000+(i%3)*3600000).toISOString(),trade_source:'EDUCATIONAL'})).reverse();
+  }, [storedTrades, personalTradeJournal, tradeJournalMode, educationalTradeCount, educationalWinRate, simTp, simSl, tradeStrategies]);
 
   const tradeStats = useMemo(() => {
     const total = liveTrades.length;
@@ -1049,7 +1045,6 @@ useEffect(()=>{
 
   const capitalSimulation = useMemo(() => {
     const initial = Math.max(0, Number(String(simCapital).replace(',', '.')) || 0);
-    const fixedAmount = Math.max(0, Number(String(simFixedAmount).replace(',', '.')) || 0);
     const pct = Math.min(100, Math.max(0, Number(String(simPercent).replace(',', '.')) || 0)) / 100;
     const nyDateKey = (iso: string) => {
       const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(iso));
@@ -1064,7 +1059,7 @@ useEffect(()=>{
     const rows = trades.map((t, index) => {
       let investment = 0;
       let note = '';
-      if (simMode === 'fixed') investment = Math.min(fixedAmount, balance);
+      if (simMode === 'fixed') investment = Math.min(initial * pct, balance);
       if (simMode === 'compound') investment = balance * pct;
       if (simMode === 'protected') {
         if (balance < protectedInvestment) {
@@ -1088,12 +1083,12 @@ useEffect(()=>{
     });
     const finalBalance = rows.length ? rows[rows.length - 1].balance : initial;
     return { initial, trades, rows, finalBalance, profit: finalBalance - initial, returnPct: initial > 0 ? ((finalBalance - initial) / initial) * 100 : 0, maxDrawdown, avgInvestment: rows.length ? investedSum / rows.length : 0 };
-  }, [liveTrades, simCapital, simMode, simFixedAmount, simPercent, simStrategy, simOptionType, simStartDate, simEndDate]);
+  }, [liveTrades, simCapital, simMode, simPercent, simStrategy, simOptionType, simStartDate, simEndDate]);
 
   const comparison = useMemo(() => {
     const initial=capitalSimulation.initial;
     const pct=Math.max(0,Math.min(100,Number(simPercent.replace(',','.'))||0))/100;
-    const fixed=Math.max(0,Number(simFixedAmount.replace(',','.'))||0);
+    const fixed=initial*pct;
     return ['fixed','compound','protected','limited'].map(mode=>{
       let balance=initial, peak=initial, dd=0, protectedAmount=initial*pct;
       const values=[initial], drawdowns=[0];
@@ -1106,7 +1101,7 @@ useEffect(()=>{
       }
       return {mode,balance,dd,values,drawdowns};
     });
-  },[capitalSimulation,simPercent,simFixedAmount]);
+  },[capitalSimulation,simPercent]);
 
   const capitalGainLoss = useMemo(() => {
     const totalGains = capitalSimulation.rows.reduce((sum, row) => sum + (row.pnl > 0 ? row.pnl : 0), 0);
@@ -2600,8 +2595,8 @@ return normalized;
                       </div>
                     </div>
                     {!personalTradeJournal && tradeJournalMode === 'EDUCATIONAL' ? <div style={{padding:12,marginBottom:12,border:'1px solid #166534',borderRadius:12,background:'#092b30'}}><div style={{fontWeight:900,marginBottom:8}}>ESCENARIO EDUCATIVO · cálculo local instantáneo</div><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:12}}>{[
-                      ['TRADES (máx. 1000)',educationalTradeCount,setEducationalTradeCount,10,1000,10],['WIN RATE %',educationalWinRate,setEducationalWinRate,0,100,1],['GANANCIA MÍN. %',educationalGainMin,setEducationalGainMin,0.1,100,0.1],['GANANCIA MÁX. %',educationalGainMax,setEducationalGainMax,0.1,100,0.1],['PÉRDIDA MÍN. %',educationalLossMin,setEducationalLossMin,0.1,100,0.1],['PÉRDIDA MÁX. %',educationalLossMax,setEducationalLossMax,0.1,100,0.1]
-                    ].map(([label,value,setter,min,max,step]:any)=><label key={label} style={{fontSize:11,fontWeight:800}}>{label}<strong style={{display:'block',fontSize:19}}>{value}</strong><input aria-label={label} type="range" min={min} max={max} step={step} value={value} onChange={e=>setter(e.target.value)} style={{width:'100%',accentColor:'#4ade80'}}/></label>)}</div><small>Secuencia reproducible; fechas y estrategias ficticias. No se guarda ni se modifica la base de datos. Los máximos efectivos no pueden ser inferiores a los mínimos.</small></div> : null}
+                      ['TRADES (máx. 1000)',educationalTradeCount,setEducationalTradeCount,10,1000,10],['WIN RATE %',educationalWinRate,setEducationalWinRate,0,100,1]
+                    ].map(([label,value,setter,min,max,step]:any)=><label key={label} style={{fontSize:11,fontWeight:800}}>{label}<strong style={{display:'block',fontSize:19}}>{value}</strong><input aria-label={label} type="range" min={min} max={max} step={step} value={value} onChange={e=>setter(e.target.value)} style={{width:'100%',accentColor:'#4ade80'}}/></label>)}</div><small>Secuencia reproducible; fechas y estrategias ficticias. No se guarda ni se modifica la base de datos. TP y SL se ajustan en el simulador de capital.</small></div> : null}
                     {tradeJournalView === 'resumen' ? <div style={{flex:1,minHeight:0,display:'flex',flexDirection:'column'}}>
                     <div style={{ display: 'grid', gridTemplateColumns: showTradeForm && (personalTradeJournal || isChatAdmin) ? 'repeat(5,minmax(0,1fr)) 350px' : 'repeat(6,minmax(0,1fr))', gap: showTradeForm && (personalTradeJournal || isChatAdmin) ? 12 : 9, marginBottom: 14 }}>
                       {[
@@ -2662,17 +2657,24 @@ return normalized;
                         <div style={{border:'1px solid rgba(96,165,250,.18)',borderRadius:14,padding:14,background:'rgba(3,16,32,.72)',marginBottom:12}}>
                           <div style={{fontWeight:950,fontSize:18,marginBottom:14}}>CONFIGURAR SIMULACIÓN</div>
                           <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:10}}>
-                            <label style={{fontSize:16,fontWeight:950}}>Capital inicial $<input value={simCapital} onChange={e=>setSimCapital(e.target.value)} inputMode="decimal" style={{width:'100%',marginTop:8,padding:'15px 13px',fontSize:17,fontWeight:900,borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}/></label>
-                            {simMode==='fixed'?<label style={{fontSize:16,fontWeight:950}}>Monto por trade $<input value={simFixedAmount} onChange={e=>setSimFixedAmount(e.target.value)} inputMode="decimal" style={{width:'100%',marginTop:8,padding:'15px 13px',fontSize:17,fontWeight:900,borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}/></label>:null}
+                            <label style={{fontSize:14,fontWeight:950}}>Capital inicial · {formatPortalMoney(Number(simCapital))}<input type="range" min="100" max="50000" step="100" value={simCapital} onChange={e=>setSimCapital(e.target.value)} style={{width:'100%',accentColor:'#60a5fa'}}/></label>
+                            <label style={{fontSize:14,fontWeight:950}}>Inversión inicial por trade · {simPercent}% · {formatPortalMoney(Number(simCapital)*Number(simPercent)/100)}<input type="range" min="1" max="100" value={simPercent} onChange={e=>setSimPercent(e.target.value)} style={{width:'100%',accentColor:'#60a5fa'}}/></label>
                             <label style={{fontSize:16,fontWeight:950}}>Desde<input type="date" value={simStartDate} onChange={e=>setSimStartDate(e.target.value)} style={{width:'100%',marginTop:8,padding:'15px 13px',fontSize:16,fontWeight:850,borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}/></label>
                             <label style={{fontSize:16,fontWeight:950}}>Hasta<input type="date" value={simEndDate} onChange={e=>setSimEndDate(e.target.value)} style={{width:'100%',marginTop:8,padding:'15px 13px',fontSize:16,fontWeight:850,borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}/></label>
                           </div>
-                          <label style={{fontSize:12}}>Exposición {simPercent}% <input type="range" min="0" max="100" value={simPercent} onChange={e=>setSimPercent(e.target.value)} style={{width:'100%',accentColor:'#60a5fa'}}/></label><div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8,marginTop:12}}>
-                            {[['fixed','Monto fijo','Misma cantidad en cada trade'],['protected','% protegido','Sube con nuevos máximos; mantiene entrada durante retrocesos'],['compound','Compuesto puro','Recalcula el % sobre el balance después de cada trade']].map(([mode,title,desc])=><button key={mode} onClick={()=>setSimMode(mode as any)} style={{textAlign:'left',padding:'13px 14px',borderRadius:10,border:`1px solid ${simMode===mode?'#60a5fa':'rgba(148,163,184,.20)'}`,background:simMode===mode?'rgba(59,130,246,.14)':'rgba(7,23,42,.7)',color:'#fff',cursor:'pointer'}}><b style={{fontSize:15}}>{title}</b><div style={{fontSize:12,opacity:.76,marginTop:5,lineHeight:1.3}}>{desc}</div></button>)}
+                          <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:10,marginTop:8,alignItems:'center'}}>
+                            <label style={{fontSize:13,fontWeight:850,color:'#4ade80'}}>Take Profit +{simTp}% · {formatPortalMoney(Number(simCapital)*Number(simPercent)*Number(simTp)/10000,true)}<input type="range" min="1" max="100" value={simTp} onChange={e=>setSimTp(e.target.value)} style={{width:'100%',accentColor:'#4ade80'}}/></label>
+                            <label style={{fontSize:13,fontWeight:850,color:'#f87171'}}>Stop Loss −{simSl}% · {formatPortalMoney(-Number(simCapital)*Number(simPercent)*Number(simSl)/10000)}<input type="range" min="1" max="100" value={simSl} onChange={e=>setSimSl(e.target.value)} style={{width:'100%',accentColor:'#f87171'}}/></label>
+                            <div style={{fontSize:12}}>Riesgo inicial: <b style={{color:'#f87171'}}>{formatPortalNumber(Number(simPercent)*Number(simSl)/100,2)}%</b><br/>Ganancia inicial: <b style={{color:'#4ade80'}}>{formatPortalNumber(Number(simPercent)*Number(simTp)/100,2)}%</b></div>
+                            <div style={{fontSize:12}}>Beneficio/riesgo: <b>{formatPortalNumber(Number(simTp)/Number(simSl),2)}:1</b><br/>Win rate de equilibrio: <b>{formatPortalNumber(100*Number(simSl)/(Number(simTp)+Number(simSl)),2)}%</b></div>
+                          </div>
+                          <small style={{opacity:.7}}>{tradeJournalMode==='EDUCATIONAL'&&!personalTradeJournal?'TP/SL aplicados a trades simulados.':'TP/SL hipotéticos; el historial conserva sus resultados reales.'} Sin comisiones; la pérdida real puede superar el stop.</small>
+                          <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8,marginTop:12}}>
+                            {[['fixed','Monto fijo','Misma cantidad en cada trade'],['protected','% protegido','Sube con nuevos máximos; mantiene entrada durante retrocesos'],['compound','Compuesto puro','Recalcula el % sobre el balance después de cada trade']].map(([mode,title,desc])=><button type="button" role="switch" aria-checked={simMode===mode} key={mode} onClick={()=>setSimMode(mode as any)} style={{textAlign:'left',padding:'13px 14px',borderRadius:10,border:`1px solid ${simMode===mode?'#60a5fa':'rgba(148,163,184,.20)'}`,background:simMode===mode?'rgba(59,130,246,.14)':'rgba(7,23,42,.7)',color:'#fff',cursor:'pointer'}}><span style={{display:"inline-flex",width:30,height:16,borderRadius:12,background:simMode===mode?"#2563eb":"#475569",justifyContent:simMode===mode?"flex-end":"flex-start",padding:2,verticalAlign:"middle",marginRight:8}}><span style={{width:12,height:12,borderRadius:"50%",background:"white"}}/></span><b style={{fontSize:15}}>{title}</b><div style={{fontSize:12,opacity:.76,marginTop:5,lineHeight:1.3}}>{desc}</div></button>)}
                           </div>
                           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginTop:10}}>
                             <select value={simStrategy} onChange={e=>setSimStrategy(e.target.value as any)} style={{padding:'12px 11px',fontSize:14,fontWeight:750,borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}><option value="ALL">Todas las estrategias</option>{tradeStrategies.map(x=><option key={x}>{x}</option>)}</select>
-                            <select value={simOptionType} onChange={e=>setSimOptionType(e.target.value as any)} style={{padding:'12px 11px',fontSize:14,fontWeight:750,borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}><option value="ALL">CALL + PUT</option><option>CALL</option><option>PUT</option></select>
+                            <div style={{display:'flex',gap:8}}>{(['CALL','PUT'] as const).map(type=>{const active=simOptionType==='ALL'||simOptionType===type;const color=type==='CALL'?'#4ade80':'#f87171';return <button key={type} type="button" role="switch" aria-checked={active} onClick={()=>setSimOptionType(prev=>prev==='ALL'?(type==='CALL'?'PUT':'CALL'):prev===type?'NONE':prev==='NONE'?type:'ALL')} style={{flex:1,display:'flex',alignItems:'center',justifyContent:'center',gap:8,borderRadius:9,border:`1px solid ${active?color:'#334155'}`,background:'#07172a',color,opacity:active?1:.5,cursor:'pointer'}}><svg width="14" height="24" viewBox="0 0 14 24"><path d="M7 1V23" stroke={color}/><rect x="3" y="6" width="8" height="12" fill={color}/></svg>{type}<span style={{borderRadius:12,width:28,height:16,background:active?color:'#475569',display:'flex',justifyContent:active?'flex-end':'flex-start',padding:2}}><span style={{width:12,height:12,borderRadius:'50%',background:'white'}}/></span></button>})}</div>
                           </div>
                         </div>
                         <div style={{display:'grid',gridTemplateColumns:'repeat(6,minmax(0,1fr))',gap:9,marginBottom:12}}>{[
