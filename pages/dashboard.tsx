@@ -888,16 +888,17 @@ useEffect(()=>{
     setTradeJournalError(null);
     setShowTradeForm(false);
 
-    if (isChatAdmin) {
-      const { error } = await supabase.rpc('admin_set_trade_journal_mode', { p_mode: mode });
-      if (error) { setTradeJournalError(error.message || 'No se pudo cambiar el modo de la bitácora.'); return; }
-      await loadTradeJournal(true, mode, false);
+    // Educational scenarios are local and must not depend on an admin RPC.
+    setTradeJournalMode(mode);
+    if (mode === 'EDUCATIONAL') {
+      setSimStartDate('');
+      setSimEndDate('');
+      setSimStrategy('ALL');
+      setSimOptionType('ALL');
+      setTradeJournalLoading(false);
       return;
     }
-
-    // Student mode is personal/local: it never changes the administrator's global mode.
-    setTradeJournalMode(mode);
-    await loadTradeJournal(true, mode, false);
+    await loadTradeJournal(true, 'REAL', false);
   }
 
   async function openPersonalTradeJournal() {
@@ -1023,7 +1024,8 @@ useEffect(()=>{
     const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
     const outcomes = Array.from({length:n}, (_, i) => i < wins);
     for (let i=n-1;i>0;i--) { const j=Math.floor(random()*(i+1)); [outcomes[i],outcomes[j]]=[outcomes[j],outcomes[i]]; }
-    const start = Date.UTC(2026,0,5,15);
+    const now = new Date();
+    const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 15) - Math.floor((n-1)/3)*86400000;
     return outcomes.map((win,i): LiveTrade => ({id:`sim-${i}`,ticker:'SIM',option_type:random()<0.5?'CALL':'PUT',strategy:tradeStrategies[i%tradeStrategies.length] || 'Simulación',result_pct:win?g0:-l0,created_at:new Date(start+Math.floor(i/3)*86400000+(i%3)*3600000).toISOString(),trade_source:'EDUCATIONAL'})).reverse();
   }, [storedTrades, personalTradeJournal, tradeJournalMode, educationalTradeCount, educationalWinRate, simTp, simSl, tradeStrategies]);
 
