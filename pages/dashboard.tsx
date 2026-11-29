@@ -702,10 +702,12 @@ export default function DashboardPage() {
   const [showTradeForm, setShowTradeForm] = useState(false);
   const [tradeJournalView, setTradeJournalView] = useState<'resumen' | 'simulador'>('resumen');
   const [simCapital, setSimCapital] = useState('1000');
-  const [simMode, setSimMode] = useState<'fixed' | 'protected' | 'compound'>('fixed');
+  const [simMode, setSimMode] = useState<'fixed' | 'protected' | 'compound' | 'limited'>('fixed');
   const [simTp, setSimTp] = useState('12');
   const [simSl, setSimSl] = useState('15');
   const [simPercent, setSimPercent] = useState('50');
+  const [simLimit, setSimLimit] = useState('55');
+  const effectiveSimLimit = Math.max(Number(simPercent), Number(simLimit));
   const [simStrategy, setSimStrategy] = useState<'ALL' | TradeStrategy>('ALL');
   const [simOptionType, setSimOptionType] = useState<'ALL' | 'NONE' | TradeOptionType>('ALL');
   const [simStartDate, setSimStartDate] = useState('');
@@ -1061,6 +1063,10 @@ useEffect(()=>{
       let note = '';
       if (simMode === 'fixed') investment = Math.min(initial * pct, balance);
       if (simMode === 'compound') investment = balance * pct;
+      if (simMode === 'limited') {
+        investment = Math.min(peak * pct, balance * effectiveSimLimit / 100);
+        note = investment < peak * pct ? 'Límite activo' : 'Monto protegido';
+      }
       if (simMode === 'protected') {
         if (balance < protectedInvestment) {
           protectedInvestment = balance * pct;
@@ -1083,7 +1089,7 @@ useEffect(()=>{
     });
     const finalBalance = rows.length ? rows[rows.length - 1].balance : initial;
     return { initial, trades, rows, finalBalance, profit: finalBalance - initial, returnPct: initial > 0 ? ((finalBalance - initial) / initial) * 100 : 0, maxDrawdown, avgInvestment: rows.length ? investedSum / rows.length : 0 };
-  }, [liveTrades, simCapital, simMode, simPercent, simStrategy, simOptionType, simStartDate, simEndDate, simTp, simSl]);
+  }, [liveTrades, simCapital, simMode, simPercent, simStrategy, simOptionType, simStartDate, simEndDate, simTp, simSl, effectiveSimLimit]);
 
   const comparison = useMemo(() => {
     const initial=capitalSimulation.initial;
@@ -1094,14 +1100,14 @@ useEffect(()=>{
       const values=[initial], drawdowns=[0];
       for(const t of capitalSimulation.trades){
         if(mode==='protected' && balance<protectedAmount) protectedAmount=balance*pct;
-        const amount=Math.min(balance,mode==='fixed'?fixed:mode==='compound'?balance*pct:mode==='limited'?Math.min(peak*pct,balance*Math.max(pct,0.55)):protectedAmount);
+        const amount=Math.min(balance,mode==='fixed'?fixed:mode==='compound'?balance*pct:mode==='limited'?Math.min(peak*pct,balance*effectiveSimLimit/100):protectedAmount);
         balance=Math.max(0,balance+amount*Number(t.result_pct||0)/100);
         if(balance>peak){peak=balance;protectedAmount=peak*pct;}
         const d=peak?100*(peak-balance)/peak:0; dd=Math.max(dd,d); values.push(balance);drawdowns.push(d);
       }
       return {mode,balance,dd,values,drawdowns};
     });
-  },[capitalSimulation,simPercent]);
+  },[capitalSimulation,simPercent,effectiveSimLimit]);
 
   const capitalGainLoss = useMemo(() => {
     const totalGains = capitalSimulation.rows.reduce((sum, row) => sum + (row.pnl > 0 ? row.pnl : 0), 0);
@@ -2669,9 +2675,10 @@ return normalized;
                             <div style={{fontSize:14}}>Beneficio/riesgo: <b>{formatPortalNumber(Number(simTp)/Number(simSl),2)}:1</b><br/>Win rate de equilibrio: <b>{formatPortalNumber(100*Number(simSl)/(Number(simTp)+Number(simSl)),2)}%</b></div>
                           </div>
                           <small style={{opacity:.7}}>{tradeJournalMode==='EDUCATIONAL'&&!personalTradeJournal?'TP/SL aplicados a trades simulados.':'Simulación hipotética: TP/SL aplicados a ganadores y perdedores históricos; el historial original no cambia.'} Sin comisiones; la pérdida real puede superar el stop.</small>
-                          <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8,marginTop:12}}>
-                            {[['fixed','Monto fijo','Misma cantidad en cada trade'],['protected','% protegido','Sube con nuevos máximos; mantiene entrada durante retrocesos'],['compound','Compuesto puro','Recalcula el % sobre el balance después de cada trade']].map(([mode,title,desc])=><button type="button" role="switch" aria-checked={simMode===mode} key={mode} onClick={()=>setSimMode(mode as any)} style={{textAlign:'left',padding:'13px 14px',borderRadius:10,border:`1px solid ${simMode===mode?'#60a5fa':'rgba(148,163,184,.20)'}`,background:simMode===mode?'rgba(59,130,246,.14)':'rgba(7,23,42,.7)',color:'#fff',cursor:'pointer'}}><span style={{display:"inline-flex",width:30,height:16,borderRadius:12,background:simMode===mode?"#2563eb":"#475569",justifyContent:simMode===mode?"flex-end":"flex-start",padding:2,verticalAlign:"middle",marginRight:8}}><span style={{width:12,height:12,borderRadius:"50%",background:"white"}}/></span><b style={{fontSize:17}}>{title}</b><div style={{fontSize:14,opacity:.76,marginTop:5,lineHeight:1.3}}>{desc}</div></button>)}
+                          <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8,marginTop:12}}>
+                            {[['fixed','Monto fijo','Misma cantidad en cada trade'],['protected','% protegido','Sube con nuevos máximos; mantiene entrada durante retrocesos'],['compound','Compuesto puro','Recalcula el % sobre el balance después de cada trade'],['limited','Protegido con límite','Protege el monto sin superar la exposición máxima']].map(([mode,title,desc])=><button type="button" role="switch" aria-checked={simMode===mode} key={mode} onClick={()=>setSimMode(mode as any)} style={{textAlign:'left',padding:'13px 14px',borderRadius:10,border:`1px solid ${simMode===mode?'#60a5fa':'rgba(148,163,184,.20)'}`,background:simMode===mode?'rgba(59,130,246,.14)':'rgba(7,23,42,.7)',color:'#fff',cursor:'pointer'}}><span style={{display:"inline-flex",width:30,height:16,borderRadius:12,background:simMode===mode?"#2563eb":"#475569",justifyContent:simMode===mode?"flex-end":"flex-start",padding:2,verticalAlign:"middle",marginRight:8}}><span style={{width:12,height:12,borderRadius:"50%",background:"white"}}/></span><b style={{fontSize:17}}>{title}</b><div style={{fontSize:14,opacity:.76,marginTop:5,lineHeight:1.3}}>{desc}</div></button>)}
                           </div>
+                          {simMode==='limited' && <label style={{display:'block',marginTop:12,fontSize:16,fontWeight:950,color:'#c084fc'}}>Límite máximo de exposición · {effectiveSimLimit}%<input type="range" min={Number(simPercent)} max="100" step="1" value={effectiveSimLimit} onChange={e=>setSimLimit(e.target.value)} style={{width:'100%',accentColor:'#c084fc'}}/><small style={{display:'block',fontSize:14,fontWeight:500}}>La inversión nunca supera este porcentaje del saldo actual.</small></label>}
                           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginTop:10}}>
                             <select value={simStrategy} onChange={e=>setSimStrategy(e.target.value as any)} style={{padding:'12px 11px',fontSize:16,fontWeight:750,borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}><option value="ALL">Todas las estrategias</option>{tradeStrategies.map(x=><option key={x}>{x}</option>)}</select>
                             <div style={{display:'flex',gap:8}}>{(['CALL','PUT'] as const).map(type=>{const active=simOptionType==='ALL'||simOptionType===type;const color=type==='CALL'?'#4ade80':'#f87171';return <button key={type} type="button" role="switch" aria-checked={active} onClick={()=>setSimOptionType(prev=>prev==='ALL'?(type==='CALL'?'PUT':'CALL'):prev===type?'NONE':prev==='NONE'?type:'ALL')} style={{fontSize:16,flex:1,display:'flex',alignItems:'center',justifyContent:'center',gap:8,borderRadius:9,border:`1px solid ${active?color:'#334155'}`,background:'#07172a',color,opacity:active?1:.5,cursor:'pointer'}}><svg width="14" height="24" viewBox="0 0 14 24"><path d="M7 1V23" stroke={color}/><rect x="3" y="6" width="8" height="12" fill={color}/></svg>{type}<span style={{borderRadius:12,width:28,height:16,background:active?color:'#475569',display:'flex',justifyContent:active?'flex-end':'flex-start',padding:2}}><span style={{width:12,height:12,borderRadius:'50%',background:'white'}}/></span></button>})}</div>
@@ -2721,7 +2728,7 @@ return normalized;
                           <div style={{padding:'14px 16px',fontWeight:950,fontSize:17,display:'flex',justifyContent:'space-between',gap:10}}><span>BALANCE TRADE POR TRADE</span><span style={{fontSize:12,opacity:.65,fontWeight:700}}>{formatPortalNumber(capitalSimulation.rows.length)} operaciones · desplaza para ver más</span></div>
                           <div style={{display:'grid',gridTemplateColumns:'.35fr 1.15fr .55fr .55fr 1.15fr .65fr .8fr .75fr .85fr .75fr',gap:9,padding:'13px 14px',fontSize:15,opacity:.88,fontWeight:950,background:'rgba(7,23,42,.96)'}}><span>#</span><span>Fecha</span><span>Ticker</span><span>Tipo</span><span>Estrategia</span><span>Resultado</span><span>Inversión</span><span>P/L $</span><span>Balance</span><span>Estado</span></div>
                           <div style={{flex:1,minHeight:0,overflowY:'auto',overflowX:'hidden',overscrollBehavior:'contain',scrollbarGutter:'stable',paddingBottom:8}}>
-                            {capitalSimulation.rows.length?capitalSimulation.rows.map(r=><div key={r.id} style={{display:'grid',gridTemplateColumns:'.35fr 1.15fr .55fr .55fr 1.15fr .65fr .8fr .75fr .85fr .75fr',gap:9,alignItems:'center',padding:'13px 14px',borderTop:'1px solid rgba(148,163,184,.10)',fontSize:16,background:r.pnl>=0?'rgba(34,197,94,.018)':'rgba(239,68,68,.025)'}}><span>{formatPortalNumber(r.index)}</span><span>{new Date(r.created_at).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric'})}</span><b>{r.ticker}</b><b>{r.option_type}</b><span>{r.strategy}</span><b style={{color:Number(r.result_pct)>=0?'#4ade80':'#f87171'}}>{tradePct(Number(r.result_pct))}</b><span>{formatPortalMoney(r.investment)}</span><b style={{color:r.pnl>=0?'#4ade80':'#f87171'}}>{formatPortalMoney(r.pnl,true)}</b><b>{formatPortalMoney(r.balance)}</b><span style={{fontSize:14,fontWeight:950,color:r.pnl>=0?'#4ade80':'#fbbf24'}}>{simMode==='protected'?r.note:(r.pnl>=0?'Ganancia':'Retroceso')}</span></div>):<div style={{padding:18,opacity:.7}}>No hay trades para los filtros y fechas seleccionados.</div>}
+                            {capitalSimulation.rows.length?capitalSimulation.rows.map(r=><div key={r.id} style={{display:'grid',gridTemplateColumns:'.35fr 1.15fr .55fr .55fr 1.15fr .65fr .8fr .75fr .85fr .75fr',gap:9,alignItems:'center',padding:'13px 14px',borderTop:'1px solid rgba(148,163,184,.10)',fontSize:16,background:r.pnl>=0?'rgba(34,197,94,.018)':'rgba(239,68,68,.025)'}}><span>{formatPortalNumber(r.index)}</span><span>{new Date(r.created_at).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric'})}</span><b>{r.ticker}</b><b>{r.option_type}</b><span>{r.strategy}</span><b style={{color:Number(r.result_pct)>=0?'#4ade80':'#f87171'}}>{tradePct(Number(r.result_pct))}</b><span>{formatPortalMoney(r.investment)}</span><b style={{color:r.pnl>=0?'#4ade80':'#f87171'}}>{formatPortalMoney(r.pnl,true)}</b><b>{formatPortalMoney(r.balance)}</b><span style={{fontSize:14,fontWeight:950,color:r.pnl>=0?'#4ade80':'#fbbf24'}}>{(simMode==='protected'||simMode==='limited')?r.note:(r.pnl>=0?'Ganancia':'Retroceso')}</span></div>):<div style={{padding:18,opacity:.7}}>No hay trades para los filtros y fechas seleccionados.</div>}
                           </div>
                         </div>
                       </div>
