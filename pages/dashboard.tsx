@@ -1054,7 +1054,7 @@ useEffect(()=>{
     const trades = [...liveTrades].filter((t) => {
       const d = nyDateKey(t.created_at);
       return (!simStartDate || d >= simStartDate) && (!simEndDate || d <= simEndDate) && (simStrategy === 'ALL' || t.strategy === simStrategy) && (simOptionType === 'ALL' || t.option_type === simOptionType);
-    }).sort((a,b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    }).sort((a,b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) .map(t => ({ ...t, result_pct: Number(t.result_pct) > 0 ? Number(simTp) : Number(t.result_pct) < 0 ? -Number(simSl) : 0 }));
     let balance = initial, peak = initial, protectedInvestment = initial * pct, maxDrawdown = 0, investedSum = 0;
     const rows = trades.map((t, index) => {
       let investment = 0;
@@ -1083,7 +1083,7 @@ useEffect(()=>{
     });
     const finalBalance = rows.length ? rows[rows.length - 1].balance : initial;
     return { initial, trades, rows, finalBalance, profit: finalBalance - initial, returnPct: initial > 0 ? ((finalBalance - initial) / initial) * 100 : 0, maxDrawdown, avgInvestment: rows.length ? investedSum / rows.length : 0 };
-  }, [liveTrades, simCapital, simMode, simPercent, simStrategy, simOptionType, simStartDate, simEndDate]);
+  }, [liveTrades, simCapital, simMode, simPercent, simStrategy, simOptionType, simStartDate, simEndDate, simTp, simSl]);
 
   const comparison = useMemo(() => {
     const initial=capitalSimulation.initial;
@@ -2668,7 +2668,7 @@ return normalized;
                             <div style={{fontSize:12}}>Riesgo inicial: <b style={{color:'#f87171'}}>{formatPortalNumber(Number(simPercent)*Number(simSl)/100,2)}%</b><br/>Ganancia inicial: <b style={{color:'#4ade80'}}>{formatPortalNumber(Number(simPercent)*Number(simTp)/100,2)}%</b></div>
                             <div style={{fontSize:12}}>Beneficio/riesgo: <b>{formatPortalNumber(Number(simTp)/Number(simSl),2)}:1</b><br/>Win rate de equilibrio: <b>{formatPortalNumber(100*Number(simSl)/(Number(simTp)+Number(simSl)),2)}%</b></div>
                           </div>
-                          <small style={{opacity:.7}}>{tradeJournalMode==='EDUCATIONAL'&&!personalTradeJournal?'TP/SL aplicados a trades simulados.':'TP/SL hipotéticos; el historial conserva sus resultados reales.'} Sin comisiones; la pérdida real puede superar el stop.</small>
+                          <small style={{opacity:.7}}>{tradeJournalMode==='EDUCATIONAL'&&!personalTradeJournal?'TP/SL aplicados a trades simulados.':'Simulación hipotética: TP/SL aplicados a ganadores y perdedores históricos; el historial original no cambia.'} Sin comisiones; la pérdida real puede superar el stop.</small>
                           <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8,marginTop:12}}>
                             {[['fixed','Monto fijo','Misma cantidad en cada trade'],['protected','% protegido','Sube con nuevos máximos; mantiene entrada durante retrocesos'],['compound','Compuesto puro','Recalcula el % sobre el balance después de cada trade']].map(([mode,title,desc])=><button type="button" role="switch" aria-checked={simMode===mode} key={mode} onClick={()=>setSimMode(mode as any)} style={{textAlign:'left',padding:'13px 14px',borderRadius:10,border:`1px solid ${simMode===mode?'#60a5fa':'rgba(148,163,184,.20)'}`,background:simMode===mode?'rgba(59,130,246,.14)':'rgba(7,23,42,.7)',color:'#fff',cursor:'pointer'}}><span style={{display:"inline-flex",width:30,height:16,borderRadius:12,background:simMode===mode?"#2563eb":"#475569",justifyContent:simMode===mode?"flex-end":"flex-start",padding:2,verticalAlign:"middle",marginRight:8}}><span style={{width:12,height:12,borderRadius:"50%",background:"white"}}/></span><b style={{fontSize:15}}>{title}</b><div style={{fontSize:12,opacity:.76,marginTop:5,lineHeight:1.3}}>{desc}</div></button>)}
                           </div>
