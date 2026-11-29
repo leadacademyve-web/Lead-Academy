@@ -747,7 +747,6 @@ export default function DashboardPage() {
   const [savedPlan,setSavedPlan]=useState<CapitalPlan|null>(null);
   const [tradeClosingBalance,setTradeClosingBalance]=useState('');
   const [syncConfirm,setSyncConfirm]=useState<number|null>(null);
-  const [tradeCashFlow,setTradeCashFlow]=useState('0');
   const planKey='lead-capital-plan-v1:'+userEmail.toLowerCase();
   useEffect(()=>{setSavedPlan(null);setTradeClosingBalance('');try{const raw=localStorage.getItem(planKey);if(raw&&userEmail)setSavedPlan({...planDefaults,...JSON.parse(raw),active:JSON.parse(raw).active===true});}catch{}},[planKey]);
   function persistPlan(p:CapitalPlan){try{if(!userEmail)return false;localStorage.setItem(planKey,JSON.stringify(p));setSavedPlan(p);return true;}catch{return false;}}
@@ -954,8 +953,8 @@ useEffect(()=>{
     }
 
     const tracking=personalTradeJournal&&savedPlan?.active;
-    const closing=Number(tradeClosingBalance),flow=Number(tradeCashFlow);
-    if(tracking&&(!tradeClosingBalance.trim()||!Number.isFinite(closing)||closing<0||!Number.isFinite(flow))){setTradeJournalError('Introduce el saldo final real y el flujo externo válido.');return;}
+    const closing=Number(tradeClosingBalance.replace(/,/g,''));
+    if(tracking&&(!tradeClosingBalance.trim()||!Number.isFinite(closing)||closing<0)){setTradeJournalError('Introduce un saldo final real válido.');return;}
     setSavingTrade(true);
     setTradeJournalError(null);
 
@@ -996,8 +995,8 @@ useEffect(()=>{
       return;
     }
 
-    if(tracking&&savedPlan){if(!persistPlan({...savedPlan,balance:closing,peak:Math.max(closing,savedPlan.peak+flow)})){setTradeJournalError('Trade guardado, pero no se pudo guardar el saldo local. Sincroniza el plan antes de operar.');setSavingTrade(false);return;}}
-    setTradeClosingBalance('');setTradeCashFlow('0');
+    if(tracking&&savedPlan){if(!persistPlan({...savedPlan,balance:closing,peak:Math.max(closing,savedPlan.peak)})){setTradeJournalError('Trade guardado, pero no se pudo guardar el saldo local. Sincroniza el plan antes de operar.');setSavingTrade(false);return;}}
+    setTradeClosingBalance('');
     setTradeForm((prev) => ({ ticker: '', optionType: 'CALL', strategy: prev.strategy, resultPct: '' }));
     setShowTradeForm(false);
     await loadTradeJournal(false, 'REAL', personalTradeJournal);
@@ -2672,12 +2671,12 @@ return normalized;
                       </div>
                       {showTradeForm && (personalTradeJournal || isChatAdmin) ? <div style={{display:'grid',gap:12,alignSelf:'start'}}>
                       <div style={{ border:'1px solid rgba(96,165,250,.18)', borderRadius:14, padding:14, background:'linear-gradient(180deg,rgba(20,39,64,.98),rgba(8,25,45,.98))' }}>
-                        <div style={{fontWeight:950,fontSize:16}}>REGISTRAR NUEVO TRADE</div><div style={{fontSize:11,opacity:.72,marginBottom:13}}>Registra únicamente el resultado porcentual.</div>
+                        <div style={{fontWeight:950,fontSize:16}}>REGISTRAR NUEVO TRADE</div><div style={{fontSize:11,opacity:.72,marginBottom:13}}>{personalTradeJournal&&savedPlan?.active?'Registra el resultado y el saldo real de tu cuenta.':'Registra únicamente el resultado porcentual.'}</div>
                         <label style={{fontSize:11,fontWeight:850}}>Ticker *</label><input value={tradeForm.ticker} onChange={(e)=>setTradeForm({...tradeForm,ticker:e.target.value.toUpperCase()})} placeholder="Ej: SPY, QQQ, NVDA" style={{width:'100%',margin:'6px 0 12px',padding:'11px',borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}} />
                         <label style={{fontSize:11,fontWeight:850}}>Tipo *</label><div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,margin:'6px 0 12px'}}>{(['CALL','PUT'] as TradeOptionType[]).map(type=><button key={type} onClick={()=>setTradeForm({...tradeForm,optionType:type})} style={{padding:11,borderRadius:9,border:`1px solid ${type==='CALL'?'rgba(74,222,128,.55)':'rgba(248,113,113,.55)'}`,background:tradeForm.optionType===type?(type==='CALL'?'rgba(34,197,94,.16)':'rgba(239,68,68,.16)'):'transparent',color:type==='CALL'?'#4ade80':'#f87171',fontWeight:950,cursor:'pointer'}}>{type}</button>)}</div>
                         <label style={{fontSize:11,fontWeight:850}}>Estrategia *</label><select value={tradeForm.strategy} onChange={(e)=>setTradeForm({...tradeForm,strategy:e.target.value as TradeStrategy})} style={{width:'100%',margin:'6px 0 12px',padding:'11px',borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}>{tradeStrategies.map(x=><option key={x}>{x}</option>)}</select>
                         <label style={{fontSize:11,fontWeight:850}}>Resultado % *</label><div style={{position:'relative'}}><input value={tradeForm.resultPct} onChange={(e)=>setTradeForm({...tradeForm,resultPct:e.target.value})} placeholder="Ej: +12.5 o -18.7" inputMode="decimal" style={{width:'100%',margin:'6px 0 5px',padding:'11px 34px 11px 11px',borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}/><span style={{position:'absolute',right:12,top:17,opacity:.7}}>%</span></div><div style={{fontSize:10,color:'#94a3b8',marginBottom:15}}>Usa + para ganancias y - para pérdidas.</div>
-                        {personalTradeJournal&&savedPlan?.active&&<div style={{display:'grid',gap:6,marginBottom:12}}><label>Saldo real después del trade ($)<input type="number" min="0" step=".01" value={tradeClosingBalance} onChange={e=>setTradeClosingBalance(e.target.value)} style={{width:'100%',background:'#07172a',color:'#fff',padding:8}}/></label><label>Depósito (+) / retiro (−) externo ($)<input type="number" step=".01" value={tradeCashFlow} onChange={e=>setTradeCashFlow(e.target.value)} style={{width:'100%',background:'#07172a',color:'#fff',padding:8}}/></label>{tradeClosingBalance.trim()&&<small>Variación de cuenta sin flujo externo: {savedPlan.balance>0?((Number(tradeClosingBalance)-savedPlan.balance-Number(tradeCashFlow))/savedPlan.balance*100).toFixed(2)+'%':'No disponible'} · P/L {formatPortalMoney(Number(tradeClosingBalance)-savedPlan.balance-Number(tradeCashFlow))}</small>}</div>}<div style={{display:'grid',gridTemplateColumns:'1fr 1.2fr',gap:8}}><button className="btn" onClick={()=>setShowTradeForm(false)}>Cancelar</button><button className="btn btn-primary" disabled={savingTrade} onClick={saveTradeJournalEntry}>{savingTrade?'Guardando...':'Guardar trade'}</button></div>
+                        {personalTradeJournal&&savedPlan?.active&&<div style={{display:'grid',gap:6,marginBottom:12}}><label style={{fontSize:11,fontWeight:850}}>Saldo real después del trade ($) *<input type="text" inputMode="decimal" placeholder="Ej: 4,768.00" value={tradeClosingBalance} onChange={e=>{const raw=e.target.value.replace(/,/g,'');if(/^\d*(\.\d{0,2})?$/.test(raw)){const parts=raw.split('.');setTradeClosingBalance(parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,',')+(parts.length>1?'.'+parts[1]:''));}}} style={{width:'100%',margin:'6px 0 0',padding:'11px',borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff',boxSizing:'border-box'}}/></label></div>}<div style={{display:'grid',gridTemplateColumns:'1fr 1.2fr',gap:8}}><button className="btn" onClick={()=>setShowTradeForm(false)}>Cancelar</button><button className="btn btn-primary" disabled={savingTrade} onClick={saveTradeJournalEntry}>{savingTrade?'Guardando...':'Guardar trade'}</button></div>
                         <div style={{fontSize:10,opacity:.6,marginTop:10}}>Fecha y hora se guardan automáticamente.</div>
                       </div>
                       <div style={{border:'1px solid rgba(96,165,250,.18)',borderRadius:14,padding:14,background:'rgba(3,16,32,.86)'}}>
