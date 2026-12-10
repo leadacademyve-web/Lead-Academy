@@ -582,6 +582,7 @@ type LiveTrade = {
   created_at: string;
   live_session_id?: string | null;
   balance_after_trade?: number | null;
+  plan_strategy_id?: string | null;
   trade_source?: 'REAL' | 'EDUCATIONAL';
 };
 
@@ -776,6 +777,10 @@ export default function DashboardPage() {
   const [storedTrades, setLiveTrades] = useState<LiveTrade[]>([]);
   const [tradeStrategies, setTradeStrategies] = useState<TradeStrategy[]>(DEFAULT_TRADE_STRATEGIES);
   const [tradeJournalMode, setTradeJournalMode] = useState<'REAL' | 'EDUCATIONAL'>('REAL');
+  const [strategyCatalog,setStrategyCatalog]=useState<{id:string;name:string}[]>([]);
+  const [planStrategy,setPlanStrategy]=useState('');
+  const planTable=planStrategy?'student_strategy_capital_plans':'student_capital_plans';
+  const planQuery=(q:any)=>planStrategy?q.eq('strategy_id',planStrategy):q;
   const [savedPlan,setSavedPlan]=useState<CapitalPlan|null>(null);
   const [tradeClosingBalance,setTradeClosingBalance]=useState('');
   const [syncConfirm,setSyncConfirm]=useState<number|null>(null);
@@ -795,10 +800,10 @@ export default function DashboardPage() {
       const {data:auth,error:authError}=await supabase.auth.getUser();
       if(authError||!auth.user||auth.user.email?.toLowerCase()!==userEmail.toLowerCase())throw new Error('Sesión no disponible');
       const uid=auth.user.id;
-      let {data,error}=await supabase.from('student_capital_plans').select('plan_data').eq('user_id',uid).maybeSingle();
+      let {data,error}=await planQuery(supabase.from(planTable).select('plan_data').eq('user_id',uid)).maybeSingle();
       if(error)throw error;
       if(!alive)return;
-      if(!data){
+      if(!data&&!planStrategy){
         const raw=localStorage.getItem(planKey);
         if(raw){const parsed=JSON.parse(raw);const migrated={...planDefaults,...parsed,active:parsed.active===true};
           const inserted=await supabase.from('student_capital_plans').upsert({user_id:uid,plan_data:migrated},{onConflict:'user_id',ignoreDuplicates:true});
@@ -811,7 +816,7 @@ export default function DashboardPage() {
       planOwner.current=uid;planRaw.current=data?.plan_data||null;setSavedPlan(data?.plan_data||null);setPlanReady(true);
     }catch(e:any){if(alive)setPlanNotice('No se pudo cargar MI PLAN. Recarga la página antes de operar. '+(e.message||''));}})();
     return()=>{alive=false;};
-  },[planKey,userEmail]);
+  },[planKey,userEmail,planStrategy]);
   async function persistPlan(p:CapitalPlan):Promise<boolean>{
     if(!planReady||!planOwner.current||planLock.current)return false;
     planLock.current=true;setPlanBusy(true);setPlanNotice('');
@@ -820,7 +825,7 @@ export default function DashboardPage() {
       const expected=planRaw.current;
       if(expected?.active&&!p.baseline&&expected.baseline)throw new Error("Desactiva el plan antes de reiniciarlo");
       if(p.active&&!p.baseline)p={...p,baseline:makeBaseline(p),consumed:[]};
-      const result=expected?await supabase.from('student_capital_plans').update({plan_data:p,updated_at:new Date().toISOString()}).eq('user_id',uid).eq('plan_data',JSON.stringify(expected)).select('plan_data').maybeSingle():await supabase.from('student_capital_plans').insert({user_id:uid,plan_data:p}).select('plan_data').single();
+      const result=expected?await planQuery(supabase.from(planTable).update({plan_data:p,updated_at:new Date().toISOString()}).eq('user_id',uid).eq('plan_data',JSON.stringify(expected))).select('plan_data').maybeSingle():await supabase.from(planTable).insert({user_id:uid,plan_data:p,...(planStrategy?{strategy_id:planStrategy}:{})}).select('plan_data').single();
       if(result.error||!result.data)throw new Error(result.error?.message||'El plan cambió en otro dispositivo. Recarga la página.');
       if(planOwner.current!==uid)return false;
       planRaw.current=result.data.plan_data;setSavedPlan(result.data.plan_data);return true;
@@ -913,11 +918,12 @@ useEffect(()=>{
   async function loadTradeStrategies() {
     const { data, error } = await supabase
       .from('trade_strategies')
-      .select('name')
+      .select('id,name')
       .eq('active', true)
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: true });
     if (error) return;
+    setStrategyCatalog((data||[]).map((r:any)=>({id:String(r.id),name:String(r.name)})));
     const names = (data || []).map((row: any) => String(row.name || '').trim()).filter(Boolean);
     if (names.length) {
       setTradeStrategies(names);
@@ -944,7 +950,7 @@ useEffect(()=>{
       }
       const { data, error } = await supabase
         .from('student_trade_journal')
-        .select('id,ticker,option_type,strategy,result_pct,created_at,balance_after_trade')
+        .select('id,ticker,option_type,strategy,result_pct,created_at,balance_after_trade,plan_strategy_id')
         .eq('user_id', authUser.id)
         .order('created_at', { ascending: false });
       if (error) {
@@ -1021,6 +1027,7 @@ useEffect(()=>{
   async function saveTradeJournalEntry() {
     const canSave = personalTradeJournal || (isChatAdmin && tradeJournalMode === 'REAL');
     if (!canSave || savingTrade || (personalTradeJournal && (!planReady || planLock.current))) return;
+    if(personalTradeJournal&&planStrategy&&tradeForm.strategy!==strategyCatalog.find(x=>x.id===planStrategy)?.name){setTradeJournalError('Selecciona la estrategia del plan activo.');return;}
     const ticker = tradeForm.ticker.trim().toUpperCase();
     const tracking=personalTradeJournal&&savedPlan?.active;
     const closing=Number(tradeClosingBalance.replace(/,/g,''));
@@ -1041,9 +1048,9 @@ useEffect(()=>{
         const slot=selectedSlot??projectedRows[0]?.at??null;
         const signature=JSON.stringify([ticker,tradeForm.optionType,tradeForm.strategy,closing,savedPlan,slot]);
         if(tradeAttempt.current?.signature!==signature)tradeAttempt.current={id:crypto.randomUUID(),signature};
-        const result=await supabase.rpc('save_student_plan_trade_projected',{p_trade_id:tradeAttempt.current.id,p_ticker:ticker,p_option_type:tradeForm.optionType,p_strategy:tradeForm.strategy,p_expected_plan:savedPlan,p_closing_balance:closing,p_projected_slot:slot});
+        const result=await supabase.rpc(planStrategy?'save_student_strategy_plan_trade':'save_student_plan_trade_projected',{...(planStrategy?{p_strategy_id:planStrategy}:{}),p_trade_id:tradeAttempt.current.id,p_ticker:ticker,p_option_type:tradeForm.optionType,p_strategy:tradeForm.strategy,p_expected_plan:savedPlan,p_closing_balance:closing,p_projected_slot:slot});
         if(result.error)throw result.error;
-        const loaded=await supabase.from('student_capital_plans').select('plan_data').eq('user_id',planOwner.current).single();
+        const loaded=await planQuery(supabase.from(planTable).select('plan_data').eq('user_id',planOwner.current)).single();
         if(loaded.error)throw loaded.error;
         planRaw.current=loaded.data.plan_data;setSavedPlan(loaded.data.plan_data);tradeAttempt.current=null;
       }catch(e:any){error=e;}
@@ -1063,6 +1070,7 @@ useEffect(()=>{
         strategy: tradeForm.strategy,
         result_pct: resultPct,
         balance_after_trade: closing,
+        ...(planStrategy?{plan_strategy_id:planStrategy}:{}),
       });
       error = result.error;
     } else {
@@ -1143,7 +1151,7 @@ useEffect(()=>{
   }
 
   const liveTrades = useMemo<LiveTrade[]>(() => {
-    if (personalTradeJournal || tradeJournalMode === 'REAL') return storedTrades.filter(t => t.trade_source !== 'EDUCATIONAL');
+    if (personalTradeJournal || tradeJournalMode === 'REAL') return storedTrades.filter(t => t.trade_source !== 'EDUCATIONAL' && (!personalTradeJournal || (t.plan_strategy_id||'')===planStrategy));
     const clamp = (v: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, Number(v.replace(',', '.')) || 0));
     const n = Math.round(clamp(educationalTradeCount, 10, 1000));
     const wins = Math.round(n * clamp(educationalWinRate, 0, 100) / 100);
@@ -1155,14 +1163,15 @@ useEffect(()=>{
     const now = new Date();
     const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 15) - Math.floor((n-1)/3)*86400000;
     return outcomes.map((win,i): LiveTrade => ({id:`sim-${i}`,ticker:'SIM',option_type:random()<0.5?'CALL':'PUT',strategy:tradeStrategies[i%tradeStrategies.length] || 'Simulación',result_pct:win?g0:-l0,created_at:new Date(start+Math.floor(i/3)*86400000+(i%3)*3600000).toISOString(),trade_source:'EDUCATIONAL'})).reverse();
-  }, [storedTrades, personalTradeJournal, tradeJournalMode, educationalTradeCount, educationalWinRate, educationalSeed, simTp, simSl, tradeStrategies]);
+  }, [storedTrades, personalTradeJournal, planStrategy, tradeJournalMode, educationalTradeCount, educationalWinRate, educationalSeed, simTp, simSl, tradeStrategies]);
 
+  useEffect(()=>{if(personalTradeJournal&&planStrategy){const name=strategyCatalog.find(x=>x.id===planStrategy)?.name;if(name)setTradeForm(v=>v.strategy===name?v:{...v,strategy:name});}},[personalTradeJournal,planStrategy,strategyCatalog]);
   const [raceNow,setRaceNow]=useState(()=>Date.now());
   const [raceReal,setRaceReal]=useState<LiveTrade[]>([]);
   const [selectedSlot,setSelectedSlot]=useState<number|null>(null);
   useEffect(()=>{if(!showTradeForm)setSelectedSlot(null);},[showTradeForm]);
   useEffect(()=>{if(!showTradeJournal)return;const timer=window.setInterval(()=>setRaceNow(Date.now()),15000);setRaceNow(Date.now());return()=>window.clearInterval(timer);},[showTradeJournal]);
-  useEffect(()=>{let alive=true;if(!planOwner.current||!planReady||!showTradeJournal)return;const uid=planOwner.current;void (async()=>{const {data,error}=await supabase.from('student_trade_journal').select('id,ticker,option_type,strategy,result_pct,created_at,balance_after_trade').eq('user_id',uid).order('created_at',{ascending:true});if(alive&&!error&&planOwner.current===uid)setRaceReal((data||[]) as LiveTrade[]);})();return()=>{alive=false;};},[planReady,userEmail,showTradeJournal,savedPlan,storedTrades]);
+  useEffect(()=>{let alive=true;if(!planOwner.current||!planReady||!showTradeJournal)return;const uid=planOwner.current;void (async()=>{const {data,error}=await supabase.from('student_trade_journal').select('id,ticker,option_type,strategy,result_pct,created_at,balance_after_trade,plan_strategy_id').eq('user_id',uid).order('created_at',{ascending:true});if(alive&&!error&&planOwner.current===uid)setRaceReal((data||[]) as LiveTrade[]);})();return()=>{alive=false;};},[planReady,userEmail,showTradeJournal,savedPlan,storedTrades]);
   const projectedRows=useMemo(()=>savedPlan?.active&&savedPlan.baseline?projectionRows(savedPlan,raceNow,savedPlan.balance,savedPlan.peak,savedPlan.baseline.seed,savedPlan.consumed):[],[savedPlan,raceNow]);
   const tradeStats = useMemo(() => {
     const total = liveTrades.length;
@@ -2741,7 +2750,7 @@ return normalized;
                     {tradeJournalView!=='plan' && !personalTradeJournal && tradeJournalMode === 'EDUCATIONAL' ? <div style={{padding:12,marginBottom:12,border:'1px solid #166534',borderRadius:12,background:'#092b30'}}><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8,marginBottom:8}}><div style={{fontWeight:900}}>ESCENARIO EDUCATIVO · cálculo local instantáneo</div><button type="button" className="btn btn-secondary" onClick={()=>setEducationalSeed(prev=>(prev+1+Math.floor(Math.random()*4294967295))>>>0)} style={{padding:'8px 14px',fontSize:13,fontWeight:900,border:'1px solid #4ade80',color:'#86efac',background:'rgba(22,163,74,.18)'}}>↻ REGENERAR ESCENARIO</button></div><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:12}}>{[
                       ['TRADES (máx. 1000)',educationalTradeCount,setEducationalTradeCount,10,1000,10],['WIN RATE %',educationalWinRate,setEducationalWinRate,0,100,1]
                     ].map(([label,value,setter,min,max,step]:any)=><label key={label} style={{fontSize:11,fontWeight:800}}>{label}<strong style={{display:'block',fontSize:19}}>{value}</strong><input aria-label={label} type="range" min={min} max={max} step={step} value={value} onChange={e=>setter(e.target.value)} style={{width:'100%',accentColor:'#4ade80'}}/></label>)}</div><small>Regenera para obtener otra secuencia con el mismo número de trades y win rate; fechas y estrategias ficticias. No se guarda ni se modifica la base de datos. TP y SL se ajustan en el simulador de capital.</small></div> : null}
-                    {(tradeJournalView==='plan'||personalTradeJournal)&&<div role="status" style={{height:28,flexShrink:0,padding:4,color:'#fbbf24'}}>{planNotice||(planBusy?'Guardando MI PLAN…':!planReady?'Cargando MI PLAN…':'')}</div>}{tradeJournalView === 'plan' ? <fieldset disabled={!planReady} style={{border:0,padding:0,margin:0,minHeight:0,display:'flex',flex:1}}><MyCapitalPlan key={userEmail} account={userEmail} saved={savedPlan} onSave={persistPlan} real={raceReal} now={raceNow}/></fieldset> : tradeJournalView === 'resumen' ? <div style={{flex:1,minHeight:0,display:'flex',flexDirection:'column'}}>{personalTradeJournal&&savedPlan?.active&&<div style={{padding:'7px 10px',marginBottom:8,border:'1px solid #355475',borderRadius:12,background:'#081b30'}}><div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}><b style={{color:'#4ade80',fontSize:13,maxWidth:75}}>MI PLAN ACTIVO</b><div style={{display:'grid',flex:'1 1 550px',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8}}>{[['PRÓXIMA COMPRA',planSize(savedPlan,savedPlan.balance,savedPlan.peak).toLocaleString('en-US',{style:'currency',currency:'USD'}),'#60a5fa'],['SALDO ACTUAL',savedPlan.balance.toLocaleString('en-US',{style:'currency',currency:'USD'}),'#fff'],['MÁXIMO HISTÓRICO',savedPlan.peak.toLocaleString('en-US',{style:'currency',currency:'USD'}),'#fff'],['DRAWDOWN',(100*(1-savedPlan.balance/Math.max(1,savedPlan.peak))).toFixed(2)+'%','#fbbf24']].map(([label,value,color])=><div key={label} style={{background:'#10243a',border:'1px solid #294765',borderRadius:9,padding:'6px 10px',display:'grid',gap:3}}><span style={{fontSize:12,fontWeight:800,opacity:.8}}>{label}</span><strong style={{fontSize:24,color,whiteSpace:'nowrap'}}>{value}</strong></div>)}</div><div style={{display:'flex',alignItems:'end',gap:8,flex:'0 1 310px'}}><label style={{display:'grid',gap:3,flex:1,minWidth:0,fontSize:13}}>Sincronizar saldo real ($)<input type="number" min="0" step=".01" value={tradeClosingBalance} onChange={e=>setTradeClosingBalance(e.target.value)} style={{background:'#07172a',color:'#fff',border:'1px solid #355475',borderRadius:7,padding:7,fontSize:16,fontWeight:400,width:'100%',boxSizing:'border-box'}}/></label><button className="btn btn-secondary" disabled={!tradeClosingBalance.trim()||!Number.isFinite(Number(tradeClosingBalance))||Number(tradeClosingBalance)<0} onClick={()=>setSyncConfirm(Number(tradeClosingBalance))}>Sincronizar</button></div></div>{syncConfirm!==null&&<div style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.72)',display:'flex',alignItems:'center',justifyContent:'center',padding:20}}><div role="dialog" aria-modal="true" aria-label="Confirmar sincronización" style={{width:420,maxWidth:'100%',background:'#0b192b',border:'1px solid #355475',borderRadius:14,padding:24,color:'#fff',boxShadow:'0 16px 60px #0008'}}><h3 style={{margin:'0 0 12px'}}>Confirmar sincronización</h3><p>¿Actualizar saldo de referencia sin registrar un trade?</p><p>Saldo actual: <b>{formatPortalMoney(savedPlan.balance)}</b></p><p>Nuevo saldo: <b style={{color:'#60a5fa'}}>{formatPortalMoney(syncConfirm)}</b></p><div style={{display:'flex',justifyContent:'flex-end',gap:10,marginTop:20}}><button className="btn btn-secondary" onClick={()=>setSyncConfirm(null)}>Cancelar</button><button className="btn" style={{background:'#2563eb',color:'#fff',borderRadius:8,padding:'10px 16px'}} disabled={planBusy} onClick={async()=>{if(await persistPlan({...savedPlan,balance:syncConfirm,peak:Math.max(savedPlan.peak,syncConfirm)})){setTradeClosingBalance('');setSyncConfirm(null);}}}>Confirmar</button></div></div></div>}</div>}
+                    {(tradeJournalView==='plan'||personalTradeJournal)&&<label style={{display:'flex',alignItems:'center',gap:10,fontSize:13,fontWeight:850}}>ESTRATEGIA DEL PLAN<select style={{background:'#07172a',color:'#fff',border:'1px solid #355475',borderRadius:7,padding:8,fontSize:16}} value={planStrategy} disabled={!planReady||planBusy||savingTrade||showTradeForm||syncConfirm!==null} onChange={e=>{const id=e.target.value;setPlanReady(false);setSavedPlan(null);setPlanStrategy(id);setTradeClosingBalance('');setSelectedSlot(null);setTradeForm(v=>({...v,strategy:strategyCatalog.find(x=>x.id===id)?.name||v.strategy}));}}><option value="">Plan general</option>{strategyCatalog.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}{(tradeJournalView==='plan'||personalTradeJournal)&&<div role="status" style={{height:28,flexShrink:0,padding:4,color:'#fbbf24'}}>{planNotice||(planBusy?'Guardando MI PLAN…':!planReady?'Cargando MI PLAN…':'')}</div>}{tradeJournalView === 'plan' ? <fieldset disabled={!planReady} style={{border:0,padding:0,margin:0,minHeight:0,display:'flex',flex:1}}><MyCapitalPlan key={userEmail+':'+planStrategy} account={userEmail} saved={savedPlan} onSave={persistPlan} real={raceReal.filter(t=>(t.plan_strategy_id||'')===planStrategy)} now={raceNow}/></fieldset> : tradeJournalView === 'resumen' ? <div style={{flex:1,minHeight:0,display:'flex',flexDirection:'column'}}>{personalTradeJournal&&savedPlan?.active&&<div style={{padding:'7px 10px',marginBottom:8,border:'1px solid #355475',borderRadius:12,background:'#081b30'}}><div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}><b style={{color:'#4ade80',fontSize:13,maxWidth:75}}>MI PLAN ACTIVO</b><div style={{display:'grid',flex:'1 1 550px',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8}}>{[['PRÓXIMA COMPRA',planSize(savedPlan,savedPlan.balance,savedPlan.peak).toLocaleString('en-US',{style:'currency',currency:'USD'}),'#60a5fa'],['SALDO ACTUAL',savedPlan.balance.toLocaleString('en-US',{style:'currency',currency:'USD'}),'#fff'],['MÁXIMO HISTÓRICO',savedPlan.peak.toLocaleString('en-US',{style:'currency',currency:'USD'}),'#fff'],['DRAWDOWN',(100*(1-savedPlan.balance/Math.max(1,savedPlan.peak))).toFixed(2)+'%','#fbbf24']].map(([label,value,color])=><div key={label} style={{background:'#10243a',border:'1px solid #294765',borderRadius:9,padding:'6px 10px',display:'grid',gap:3}}><span style={{fontSize:12,fontWeight:800,opacity:.8}}>{label}</span><strong style={{fontSize:24,color,whiteSpace:'nowrap'}}>{value}</strong></div>)}</div><div style={{display:'flex',alignItems:'end',gap:8,flex:'0 1 310px'}}><label style={{display:'grid',gap:3,flex:1,minWidth:0,fontSize:13}}>Sincronizar saldo real ($)<input type="number" min="0" step=".01" value={tradeClosingBalance} onChange={e=>setTradeClosingBalance(e.target.value)} style={{background:'#07172a',color:'#fff',border:'1px solid #355475',borderRadius:7,padding:7,fontSize:16,fontWeight:400,width:'100%',boxSizing:'border-box'}}/></label><button className="btn btn-secondary" disabled={!tradeClosingBalance.trim()||!Number.isFinite(Number(tradeClosingBalance))||Number(tradeClosingBalance)<0} onClick={()=>setSyncConfirm(Number(tradeClosingBalance))}>Sincronizar</button></div></div>{syncConfirm!==null&&<div style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.72)',display:'flex',alignItems:'center',justifyContent:'center',padding:20}}><div role="dialog" aria-modal="true" aria-label="Confirmar sincronización" style={{width:420,maxWidth:'100%',background:'#0b192b',border:'1px solid #355475',borderRadius:14,padding:24,color:'#fff',boxShadow:'0 16px 60px #0008'}}><h3 style={{margin:'0 0 12px'}}>Confirmar sincronización</h3><p>¿Actualizar saldo de referencia sin registrar un trade?</p><p>Saldo actual: <b>{formatPortalMoney(savedPlan.balance)}</b></p><p>Nuevo saldo: <b style={{color:'#60a5fa'}}>{formatPortalMoney(syncConfirm)}</b></p><div style={{display:'flex',justifyContent:'flex-end',gap:10,marginTop:20}}><button className="btn btn-secondary" onClick={()=>setSyncConfirm(null)}>Cancelar</button><button className="btn" style={{background:'#2563eb',color:'#fff',borderRadius:8,padding:'10px 16px'}} disabled={planBusy} onClick={async()=>{if(await persistPlan({...savedPlan,balance:syncConfirm,peak:Math.max(savedPlan.peak,syncConfirm)})){setTradeClosingBalance('');setSyncConfirm(null);}}}>Confirmar</button></div></div></div>}</div>}
                     <div style={{ display: 'grid', gridTemplateColumns: showTradeForm && (personalTradeJournal || isChatAdmin) ? 'repeat(5,minmax(0,1fr)) 350px' : 'repeat(6,minmax(0,1fr))', gap: showTradeForm && (personalTradeJournal || isChatAdmin) ? 12 : 9, marginBottom: 14 }}>
                       {[
                         ['TOTAL TRADES', formatPortalNumber(tradeStats.total), '#c084fc'], ['TRADES EXITOSOS', formatPortalNumber(tradeStats.winners), '#4ade80'], ['NO EXITOSOS', formatPortalNumber(tradeStats.losers), '#f87171'],
@@ -2771,7 +2780,7 @@ return normalized;
                         <div style={{fontWeight:950,fontSize:16}}>REGISTRAR NUEVO TRADE</div><div style={{fontSize:11,opacity:.72,marginBottom:personalTradeJournal&&savedPlan?.active?7:13}}>{personalTradeJournal&&savedPlan?.active?'Introduce el saldo real; el rendimiento se calcula según la inversión recomendada.':personalTradeJournal?'Registra el resultado porcentual y saldo real.':'Registra únicamente el resultado porcentual.'}</div>
                         <label style={{fontSize:11,fontWeight:850}}>Ticker *</label><input value={tradeForm.ticker} onChange={(e)=>setTradeForm({...tradeForm,ticker:e.target.value.toUpperCase()})} placeholder="Ej: SPY, QQQ, NVDA" style={{width:'100%',margin:personalTradeJournal&&savedPlan?.active?'4px 0 6px':'6px 0 12px',padding:personalTradeJournal&&savedPlan?.active?'8px':'11px',borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}} />
                         <label style={{fontSize:11,fontWeight:850}}>Tipo *</label><div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,margin:personalTradeJournal&&savedPlan?.active?'4px 0 6px':'6px 0 12px'}}>{(['CALL','PUT'] as TradeOptionType[]).map(type=><button key={type} onClick={()=>setTradeForm({...tradeForm,optionType:type})} style={{padding:personalTradeJournal&&savedPlan?.active?8:11,borderRadius:9,border:`1px solid ${type==='CALL'?'rgba(74,222,128,.55)':'rgba(248,113,113,.55)'}`,background:tradeForm.optionType===type?(type==='CALL'?'rgba(34,197,94,.16)':'rgba(239,68,68,.16)'):'transparent',color:type==='CALL'?'#4ade80':'#f87171',fontWeight:950,cursor:'pointer'}}>{type}</button>)}</div>
-                        <label style={{fontSize:11,fontWeight:850}}>Estrategia *</label><select value={tradeForm.strategy} onChange={(e)=>setTradeForm({...tradeForm,strategy:e.target.value as TradeStrategy})} style={{width:'100%',margin:personalTradeJournal&&savedPlan?.active?'4px 0 6px':'6px 0 12px',padding:personalTradeJournal&&savedPlan?.active?'8px':'11px',borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}>{tradeStrategies.map(x=><option key={x}>{x}</option>)}</select>
+                        <label style={{fontSize:11,fontWeight:850}}>Estrategia *</label><select disabled={personalTradeJournal&&!!planStrategy} value={tradeForm.strategy} onChange={(e)=>setTradeForm({...tradeForm,strategy:e.target.value as TradeStrategy})} style={{width:'100%',margin:personalTradeJournal&&savedPlan?.active?'4px 0 6px':'6px 0 12px',padding:personalTradeJournal&&savedPlan?.active?'8px':'11px',borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff'}}>{tradeStrategies.map(x=><option key={x}>{x}</option>)}</select>
                         <label style={{fontSize:11,fontWeight:850}}>Resultado % *</label><div style={{position:'relative'}}><input readOnly={!!(personalTradeJournal&&savedPlan?.active)} value={personalTradeJournal&&savedPlan?.active?(adjustedPlanReturn(savedPlan,tradeClosingBalance)?.toFixed(2)??''):tradeForm.resultPct} onChange={(e)=>setTradeForm({...tradeForm,resultPct:e.target.value})} placeholder="Ej: +12.5 o -18.7" inputMode="decimal" style={{width:'100%',margin:'6px 0 5px',padding:personalTradeJournal&&savedPlan?.active?'8px 34px 8px 8px':'11px 34px 11px 11px',borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff',fontSize:16,fontWeight:400,boxSizing:'border-box'}}/><span style={{position:'absolute',right:12,top:personalTradeJournal&&savedPlan?.active?14:17,opacity:.7}}>%</span></div><div style={{fontSize:10,color:'#94a3b8',marginBottom:personalTradeJournal&&savedPlan?.active?6:15}}>{personalTradeJournal&&savedPlan?.active?`Calculado automáticamente · Inversión asumida: ${formatPortalMoney(planSize(savedPlan,savedPlan.balance,savedPlan.peak))}`: 'Usa + para ganancias y - para pérdidas.'}</div>
                         {personalTradeJournal&&<div style={{display:'grid',gap:4,marginBottom:7}}><label style={{fontSize:11,fontWeight:850}}>Saldo real después del trade ($) *<input type="text" inputMode="decimal" placeholder="Ej: 4,768.00" value={tradeClosingBalance} onChange={e=>{const raw=e.target.value.replace(/,/g,'');if(/^\d*(\.\d{0,2})?$/.test(raw)){const parts=raw.split('.');setTradeClosingBalance(parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,',')+(parts.length>1?'.'+parts[1]:''));}}} style={{width:'100%',margin:'6px 0 0',padding:personalTradeJournal&&savedPlan?.active?'8px':'11px',borderRadius:9,border:'1px solid rgba(148,163,184,.22)',background:'#07172a',color:'#fff',fontSize:16,fontWeight:400,boxSizing:'border-box'}}/></label></div>}<div style={{display:'grid',gridTemplateColumns:'1fr 1.2fr',gap:8}}><button className="btn" onClick={()=>{setSelectedSlot(null);setShowTradeForm(false);}}>Cancelar</button><button className="btn btn-primary" disabled={savingTrade||(personalTradeJournal&&(!planReady||planBusy))} onClick={saveTradeJournalEntry}>{savingTrade?'Guardando...':'Guardar trade'}</button></div>
                         <div style={{fontSize:10,opacity:.6,marginTop:personalTradeJournal&&savedPlan?.active?6:10}}>Fecha y hora se guardan automáticamente.</div>
