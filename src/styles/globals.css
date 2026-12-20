@@ -566,3 +566,44 @@ button, input { font: inherit; }
 .dashboard .mobile-trade-summary { gap:12px; }
 .dashboard .mobile-journal [role="status"]:empty { display:none!important; }
 }
+
+/* Gestión Operativa: mobile only */
+@media (max-width: 768px) {
+  .go-page { width:100% !important; max-width:100% !important; box-sizing:border-box; }
+  .go-page *, .go-page *::before, .go-page *::after { box-sizing:border-box; }
+  .go-page .go-statCard { display:flex !important; flex-direction:column; flex-wrap:nowrap; align-items:flex-start !important; justify-content:flex-start; gap:10px !important; }
+  .go-page .go-statLabel { font-size:13px !important; overflow-wrap:anywhere; }
+  .go-page .go-provider-buttons { display:grid !important; grid-template-columns:minmax(0,1fr); }
+  .go-page .go-provider-buttons button { width:100%; }
+  .go-page .go-todayTopicHeader { flex-wrap:wrap !important; min-height:0 !important; gap:10px !important; }
+  .go-page .go-todayTopicHeading { width:100%; gap:10px !important; }
+  .go-page .go-todayTopicHeading > div { flex:1; min-width:0; }
+  .go-page .go-typeTabs, .go-page .go-publishGrid, .go-page .go-todayTopicGrid { grid-template-columns:minmax(0,1fr) !important; gap:12px !important; }
+  .go-page .go-typeTabs button { width:100%; min-height:68px !important; padding:12px !important; gap:12px !important; }
+  .go-page .go-typeTabs button > span { min-width:0; }
+  .go-page .go-typeTitle, .go-page .go-tabSub { white-space:normal !important; overflow-wrap:anywhere; }
+  .go-page .go-activeArrow { display:none !important; }
+  .go-page .go-publishGrid > button, .go-page .go-todayTopicGrid > button { width:100% !important; margin-top:0 !important; }
+  .go-page .go-inputShell input { width:100%; min-width:0 !important; }
+  .go-page .go-inputShell input[type=date] { padding-right:6px !important; }
+  .go-page .go-student-scroll { overflow:visible !important; max-height:none !important; scrollbar-gutter:auto !important; }
+  .go-page table.go-table { display:block; width:100% !important; min-width:0 !important; }
+  .go-page .go-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .go-page .go-table tbody { display:grid; gap:12px; width:100%; }
+  .go-page .go-table tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:12px; border:1px solid rgba(118,163,213,.25); border-radius:14px; background:rgba(8,28,53,.55); }
+  .go-page .go-table tbody td { display:block; min-width:0; padding:0 !important; border:0 !important; white-space:normal !important; overflow-wrap:anywhere; }
+  .go-page .go-table td:first-child, .go-page .go-table td:last-child { grid-column:1 / -1; }
+  .go-page .go-table td:nth-child(2)::before { content:'Estado'; }
+  .go-page .go-table td:nth-child(3)::before { content:'Saldo de clases'; }
+  .go-page .go-table td:nth-child(4)::before { content:'Portal'; }
+  .go-page .go-table td:nth-child(5)::before { content:'LIVE'; }
+  .go-page .go-table td:nth-child(n+2):nth-child(-n+5)::before { display:block; font-size:12px; color:#a9bed7; margin-bottom:5px; }
+  .go-page .go-studentIdentity { min-width:0 !important; }
+  .go-page .go-studentEmail { white-space:normal !important; overflow-wrap:anywhere; }
+  .go-page .go-table td:last-child > div { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px !important; }
+  .go-page .go-table td:last-child button { min-height:44px; width:100%; padding:8px !important; }
+  .go-page .go-table td:last-child button:last-child { grid-column:1 / -1; }
+  .go-page .go-modalBackdrop { padding:12px !important; }
+  .go-page .go-modal { max-width:100% !important; max-height:85dvh !important; overflow-y:auto !important; }
+  .go-page .go-modalActions { flex-wrap:wrap !important; }
+}
