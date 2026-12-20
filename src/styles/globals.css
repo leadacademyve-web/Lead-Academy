@@ -607,3 +607,30 @@ button, input { font: inherit; }
   .go-page .go-modal { max-width:100% !important; max-height:85dvh !important; overflow-y:auto !important; }
   .go-page .go-modalActions { flex-wrap:wrap !important; }
 }
+
+/* Mobile embedded player: definite dimensions for Vimeo and Cloudflare. */
+@media (max-width: 768px) {
+  .dashboard .video-shell:not(.mobile-journal-open) > div:has(> iframe) {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    aspect-ratio: 16 / 9;
+  }
+  .dashboard .video-shell:not(.mobile-journal-open):has(> div > iframe) {
+    min-height: 0 !important;
+    aspect-ratio: 16 / 9;
+  }
+  .dashboard .video-shell:not(.mobile-journal-open) > div > iframe {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    aspect-ratio: auto !important;
+    display: block;
+  }
+}
