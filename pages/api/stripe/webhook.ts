@@ -105,7 +105,7 @@ if (args.level === 'INTENSIVE_TWO_DAY') {
 
 async function customerEmail(customerId: string | Stripe.Customer | Stripe.DeletedCustomer | null): Promise<string> {
   if (!customerId) return '';
-  if (typeof customerId !== 'string') return customerId.email || '';
+  if (typeof customerId !== 'string') return 'deleted' in customerId ? '' : (customerId.email || '');
   const customer = await stripe.customers.retrieve(customerId);
   if ('deleted' in customer) return '';
   return customer.email || '';
@@ -165,8 +165,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         ''
       ).toLowerCase();
 
-      const level = String(subscription?.metadata?.level || invoice.parent?.subscription_details?.metadata?.level || 'LIVE').toUpperCase();
-      const totalClasses = Number(subscription?.metadata?.classes_override || invoice.parent?.subscription_details?.metadata?.classes_override || 0) || classesForLevel(level);
+      const level = String(subscription?.metadata?.level || invoice.subscription_details?.metadata?.level || 'LIVE').toUpperCase();
+      const totalClasses = Number(subscription?.metadata?.classes_override || invoice.subscription_details?.metadata?.classes_override || 0) || classesForLevel(level);
 
       if (email && totalClasses > 0) {
         const alreadyProcessed = await wasEventAlreadyProcessed(email, level, event.id);
