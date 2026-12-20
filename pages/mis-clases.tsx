@@ -95,42 +95,42 @@ export default function MisClasesPage() {
   }, [control]);
 
   if (loading) {
-    return <main style={styles.page}><div style={styles.loadingCard}>Cargando tus clases...</div></main>;
+    return <main className="mc-page" style={styles.page}><div className="mc-loadingCard" style={styles.loadingCard}>Cargando tus clases...</div></main>;
   }
 
   return (
-    <main style={styles.page}>
-      <div style={styles.wrap}>
-        <div style={styles.header}>
+    <main className="mc-page" style={styles.page}>
+      <div className="mc-wrap" style={styles.wrap}>
+        <div className="mc-header" style={styles.header}>
           <div>
-            <div style={styles.eyebrowBlue}>LEAD ACADEMY</div>
-            <h1 style={styles.pageTitle}>Mis clases</h1>
-            <p style={styles.pageSubtitle}>Controla tu saldo y el estado de tus próximas clases.</p>
+            <div className="mc-eyebrowBlue" style={styles.eyebrowBlue}>LEAD ACADEMY</div>
+            <h1 className="mc-pageTitle" style={styles.pageTitle}>Mis clases</h1>
+            <p className="mc-pageSubtitle" style={styles.pageSubtitle}>Controla tu saldo y el estado de tus próximas clases.</p>
           </div>
-          <button style={styles.portalButton} onClick={() => router.push('/dashboard')}>
+          <button className="mc-portalButton" style={styles.portalButton} onClick={() => router.push('/dashboard')}>
             ←&nbsp; Volver a Mi portal
           </button>
         </div>
 
         {!control ? (
-          <div style={styles.card}>
+          <div className="mc-card" style={styles.card}>
             <h2 style={{ marginTop: 0 }}>No se pudo cargar tu control de clases</h2>
-            {message ? <p style={styles.error}>{message}</p> : null}
+            {message ? <p className="mc-error" style={styles.error}>{message}</p> : null}
           </div>
         ) : (
           <>
-            <div style={styles.heroGrid}>
-              <section style={styles.heroCard}>
-                <div style={styles.heroIconShield}>
+            <div className="mc-heroGrid" style={styles.heroGrid}>
+              <section className="mc-heroCard" style={styles.heroCard}>
+                <div className="mc-heroIconShield" style={styles.heroIconShield}>
                   <Icon name="shield" size={42} />
                 </div>
 
-                <div style={styles.heroContent}>
-                  <div style={styles.eyebrow}>ESTADO</div>
+                <div className="mc-heroContent" style={styles.heroContent}>
+                  <div className="mc-eyebrow" style={styles.eyebrow}>ESTADO</div>
                   <div style={control.is_paused ? styles.bigPaused : styles.bigActive}>
                     {control.is_paused ? '⏸ PAUSADO' : '● ACTIVO'}
                   </div>
-                  <p style={styles.heroText}>
+                  <p className="mc-heroText" style={styles.heroText}>
                     {control.is_paused
                       ? 'Tu saldo permanece protegido para clases futuras.'
                       : 'Las próximas clases se descuentan normalmente según las reglas del portal.'}
@@ -150,77 +150,77 @@ export default function MisClasesPage() {
                 </div>
               </section>
 
-              <section style={styles.heroCard}>
-                <div style={styles.heroIconCap}>
+              <section className="mc-heroCard" style={styles.heroCard}>
+                <div className="mc-heroIconCap" style={styles.heroIconCap}>
                   <Icon name="cap" size={43} />
                 </div>
 
-                <div style={styles.heroContent}>
-                  <div style={styles.eyebrow}>SALDO</div>
-                  <div style={styles.balance}>{control.remaining_classes}</div>
-                  <div style={styles.balanceLabel}>clases restantes</div>
-                  <p style={styles.heroText}>{control.classes_used} utilizadas de {control.total_classes} contratadas.</p>
+                <div className="mc-heroContent" style={styles.heroContent}>
+                  <div className="mc-eyebrow" style={styles.eyebrow}>SALDO</div>
+                  <div className="mc-balance" style={styles.balance}>{control.remaining_classes}</div>
+                  <div className="mc-balanceLabel" style={styles.balanceLabel}>clases restantes</div>
+                  <p className="mc-heroText" style={styles.heroText}>{control.classes_used} utilizadas de {control.total_classes} contratadas.</p>
 
-                  <div style={styles.progressRow}>
-                    <div style={styles.progressTrack}>
+                  <div className="mc-progressRow" style={styles.progressRow}>
+                    <div className="mc-progressTrack" style={styles.progressTrack}>
                       <div style={{ ...styles.progressFill, width: `${progress}%` }} />
                     </div>
-                    <div style={styles.progressValue}>{progress}%</div>
+                    <div className="mc-progressValue" style={styles.progressValue}>{progress}%</div>
                   </div>
                 </div>
               </section>
             </div>
 
-            {message ? <div style={styles.notice}>{message}</div> : null}
+            {message ? <div className="mc-notice" style={styles.notice}>{message}</div> : null}
 
-            <section style={styles.rulesCard}>
-              <div style={styles.sectionLabel}>REGLAS DE PAUSA</div>
-              <h2 style={styles.sectionTitle}>Cómo funciona</h2>
+            <section className="mc-rulesCard" style={styles.rulesCard}>
+              <div className="mc-sectionLabel" style={styles.sectionLabel}>REGLAS DE PAUSA</div>
+              <h2 className="mc-sectionTitle" style={styles.sectionTitle}>Cómo funciona</h2>
 
-              <div style={styles.ruleGrid}>
-                <div style={styles.ruleItem}>
-                  <div style={styles.ruleIconBlue}><Icon name="lock" size={28} /></div>
+              <div className="mc-ruleGrid" style={styles.ruleGrid}>
+                <div className="mc-ruleItem" style={styles.ruleItem}>
+                  <div className="mc-ruleIconBlue" style={styles.ruleIconBlue}><Icon name="lock" size={28} /></div>
                   <div>
-                    <div style={styles.ruleTitle}>Tu saldo queda protegido</div>
-                    <div style={styles.ruleText}>Mientras estés pausado, tus clases restantes no se consumirán.</div>
+                    <div className="mc-ruleTitle" style={styles.ruleTitle}>Tu saldo queda protegido</div>
+                    <div className="mc-ruleText" style={styles.ruleText}>Mientras estés pausado, tus clases restantes no se consumirán.</div>
                   </div>
                 </div>
 
-                <div style={styles.ruleItemMiddle}>
-                  <div style={styles.ruleIconAmber}><Icon name="video" size={27} /></div>
+                <div className="mc-ruleItemMiddle" style={styles.ruleItemMiddle}>
+                  <div className="mc-ruleIconAmber" style={styles.ruleIconAmber}><Icon name="video" size={27} /></div>
                   <div>
-                    <div style={styles.ruleTitle}>Las nuevas clases no estarán incluidas</div>
-                    <div style={styles.ruleText}>Las clases realizadas durante la pausa no generarán acceso gratuito a sus repeticiones.</div>
+                    <div className="mc-ruleTitle" style={styles.ruleTitle}>Las nuevas clases no estarán incluidas</div>
+                    <div className="mc-ruleText" style={styles.ruleText}>Las clases realizadas durante la pausa no generarán acceso gratuito a sus repeticiones.</div>
                   </div>
                 </div>
 
-                <div style={styles.ruleItem}>
-                  <div style={styles.ruleIconGreen}><Icon name="refresh" size={29} /></div>
+                <div className="mc-ruleItem" style={styles.ruleItem}>
+                  <div className="mc-ruleIconGreen" style={styles.ruleIconGreen}><Icon name="refresh" size={29} /></div>
                   <div>
-                    <div style={styles.ruleTitle}>Puedes reactivar cuando quieras</div>
-                    <div style={styles.ruleText}>Al reactivar, tus clases volverán a descontarse normalmente según las reglas del portal.</div>
+                    <div className="mc-ruleTitle" style={styles.ruleTitle}>Puedes reactivar cuando quieras</div>
+                    <div className="mc-ruleText" style={styles.ruleText}>Al reactivar, tus clases volverán a descontarse normalmente según las reglas del portal.</div>
                   </div>
                 </div>
               </div>
             </section>
 
-            <section style={styles.securityCard}>
-              <div style={styles.securityMain}>
-                <div style={styles.sectionLabel}>SEGURIDAD</div>
-                <div style={styles.securityRow}>
-                  <div style={styles.ruleIconBlue}><Icon name="shield" size={29} /></div>
+            <section className="mc-securityCard" style={styles.securityCard}>
+              <div className="mc-securityMain" style={styles.securityMain}>
+                <div className="mc-sectionLabel" style={styles.sectionLabel}>SEGURIDAD</div>
+                <div className="mc-securityRow" style={styles.securityRow}>
+                  <div className="mc-ruleIconBlue" style={styles.ruleIconBlue}><Icon name="shield" size={29} /></div>
                   <div>
-                    <div style={styles.securityTitle}>El estado se guarda en la base de datos con fecha y hora del servidor.</div>
-                    <div style={styles.ruleText}>
+                    <div className="mc-securityTitle" style={styles.securityTitle}>El estado se guarda en la base de datos con fecha y hora del servidor.</div>
+                    <div className="mc-ruleText" style={styles.ruleText}>
                       Cerrar el navegador, cambiar de equipo o modificar la hora local no altera el historial de pausa/reanudación.
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div style={styles.securityNote}>
-                <div style={styles.noteTitle}><Icon name="clock" size={22} /> Nota importante</div>
-                <div style={styles.noteText}>Tu saldo y estado siempre reflejan la información oficial del servidor.</div>
+              <div className="mc-securityNote" style={styles.securityNote}>
+                <div className="mc-noteTitle" style={styles.noteTitle}><Icon name="clock" size={22} /> Nota importante</div>
+                <div className="mc-noteText" style={styles.noteText}>Tu saldo y estado siempre reflejan la información oficial del servidor.</div>
               </div>
             </section>
           </>
@@ -228,53 +228,53 @@ export default function MisClasesPage() {
       </div>
 
       {pauseModal !== null && control ? (
-        <div style={styles.modalBackdrop} onMouseDown={() => !working && setPauseModal(null)}>
-          <div style={styles.modal} onMouseDown={(e) => e.stopPropagation()}>
-            <div style={styles.modalTop}>
+        <div className="mc-modalBackdrop" style={styles.modalBackdrop} onMouseDown={() => !working && setPauseModal(null)}>
+          <div className="mc-modal" style={styles.modal} onMouseDown={(e) => e.stopPropagation()}>
+            <div className="mc-modalTop" style={styles.modalTop}>
               <div>
-                <div style={styles.sectionLabel}>{pauseModal ? 'PAUSAR CLASES' : 'REACTIVAR CLASES'}</div>
-                <h2 style={styles.modalTitle}>{pauseModal ? 'Confirmar pausa' : 'Confirmar reactivación'}</h2>
+                <div className="mc-sectionLabel" style={styles.sectionLabel}>{pauseModal ? 'PAUSAR CLASES' : 'REACTIVAR CLASES'}</div>
+                <h2 className="mc-modalTitle" style={styles.modalTitle}>{pauseModal ? 'Confirmar pausa' : 'Confirmar reactivación'}</h2>
               </div>
-              <button style={styles.modalClose} onClick={() => !working && setPauseModal(null)}>×</button>
+              <button className="mc-modalClose" style={styles.modalClose} onClick={() => !working && setPauseModal(null)}>×</button>
             </div>
 
             {pauseModal ? (
-              <div style={styles.modalRuleList}>
-                <div style={styles.modalRule}>
-                  <div style={styles.modalRuleIconBlue}><Icon name="lock" size={23} /></div>
+              <div className="mc-modalRuleList" style={styles.modalRuleList}>
+                <div className="mc-modalRule" style={styles.modalRule}>
+                  <div className="mc-modalRuleIconBlue" style={styles.modalRuleIconBlue}><Icon name="lock" size={23} /></div>
                   <div>
-                    <div style={styles.modalRuleTitle}>Tu saldo queda protegido</div>
-                    <div style={styles.modalRuleText}>Tus {control.remaining_classes} clases restantes no se consumirán mientras estés pausado.</div>
+                    <div className="mc-modalRuleTitle" style={styles.modalRuleTitle}>Tu saldo queda protegido</div>
+                    <div className="mc-modalRuleText" style={styles.modalRuleText}>Tus {control.remaining_classes} clases restantes no se consumirán mientras estés pausado.</div>
                   </div>
                 </div>
 
-                <div style={styles.modalRule}>
-                  <div style={styles.modalRuleIconAmber}><Icon name="video" size={22} /></div>
+                <div className="mc-modalRule" style={styles.modalRule}>
+                  <div className="mc-modalRuleIconAmber" style={styles.modalRuleIconAmber}><Icon name="video" size={22} /></div>
                   <div>
-                    <div style={styles.modalRuleTitle}>Las nuevas clases no estarán incluidas</div>
-                    <div style={styles.modalRuleText}>Las clases realizadas durante la pausa no generarán acceso gratuito a sus repeticiones.</div>
+                    <div className="mc-modalRuleTitle" style={styles.modalRuleTitle}>Las nuevas clases no estarán incluidas</div>
+                    <div className="mc-modalRuleText" style={styles.modalRuleText}>Las clases realizadas durante la pausa no generarán acceso gratuito a sus repeticiones.</div>
                   </div>
                 </div>
 
-                <div style={styles.modalRule}>
-                  <div style={styles.modalRuleIconGreen}><Icon name="refresh" size={23} /></div>
+                <div className="mc-modalRule" style={styles.modalRule}>
+                  <div className="mc-modalRuleIconGreen" style={styles.modalRuleIconGreen}><Icon name="refresh" size={23} /></div>
                   <div>
-                    <div style={styles.modalRuleTitle}>Puedes reactivar cuando quieras</div>
-                    <div style={styles.modalRuleText}>Al reactivar, las clases volverán a descontarse normalmente.</div>
+                    <div className="mc-modalRuleTitle" style={styles.modalRuleTitle}>Puedes reactivar cuando quieras</div>
+                    <div className="mc-modalRuleText" style={styles.modalRuleText}>Al reactivar, las clases volverán a descontarse normalmente.</div>
                   </div>
                 </div>
               </div>
             ) : (
-              <div style={styles.resumeBox}>
-                <div style={styles.modalRuleIconGreen}><Icon name="refresh" size={25} /></div>
+              <div className="mc-resumeBox" style={styles.resumeBox}>
+                <div className="mc-modalRuleIconGreen" style={styles.modalRuleIconGreen}><Icon name="refresh" size={25} /></div>
                 <div>
-                  <div style={styles.modalRuleTitle}>Tus próximas clases volverán a estar activas</div>
-                  <div style={styles.modalRuleText}>Al reactivar, las próximas clases volverán a ser cobrables según las reglas del portal.</div>
+                  <div className="mc-modalRuleTitle" style={styles.modalRuleTitle}>Tus próximas clases volverán a estar activas</div>
+                  <div className="mc-modalRuleText" style={styles.modalRuleText}>Al reactivar, las próximas clases volverán a ser cobrables según las reglas del portal.</div>
                 </div>
               </div>
             )}
 
-            <div style={styles.modalActions}>
+            <div className="mc-modalActions" style={styles.modalActions}>
               <button disabled={working} style={styles.secondary} onClick={() => setPauseModal(null)}>Cancelar</button>
               <button
                 disabled={working}

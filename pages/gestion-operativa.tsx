@@ -777,16 +777,16 @@ export default function GestionOperativaPage() {
   }
 
   if (loading) {
-    return <main style={styles.page}><div style={styles.card}>Cargando Gestión Operativa...</div></main>;
+    return <main className="go-page" style={styles.page}><div className="go-card" style={styles.card}>Cargando Gestión Operativa...</div></main>;
   }
 
   if (!authorized) {
     return (
-      <main style={styles.page}>
-        <div style={styles.card}>
+      <main className="go-page" style={styles.page}>
+        <div className="go-card" style={styles.card}>
           <h1>Acceso restringido</h1>
           <p>Esta página es exclusiva para administradores autorizados.</p>
-          <button style={styles.button} onClick={() => router.push('/dashboard')}>Volver al portal</button>
+          <button className="go-button" style={styles.button} onClick={() => router.push('/dashboard')}>Volver al portal</button>
         </div>
       </main>
     );
@@ -797,32 +797,32 @@ export default function GestionOperativaPage() {
   const paused = rows.filter((r) => r.is_paused).length;
 
   return (
-    <main style={styles.page}>
-      <div style={styles.header}>
+    <main className="go-page" style={styles.page}>
+      <div className="go-header" style={styles.header}>
         <div>
-          <div style={styles.eyebrowBlue}>LEAD ACADEMY</div>
-          <h1 style={styles.pageTitle}>Gestión Operativa</h1>
-          <p style={styles.pageSubtitle}>Clases, pausas, saldos, presencia en vivo y repeticiones.</p>
+          <div className="go-eyebrowBlue" style={styles.eyebrowBlue}>LEAD ACADEMY</div>
+          <h1 className="go-pageTitle" style={styles.pageTitle}>Gestión Operativa</h1>
+          <p className="go-pageSubtitle" style={styles.pageSubtitle}>Clases, pausas, saldos, presencia en vivo y repeticiones.</p>
         </div>
-        <button style={styles.dashboardButton} onClick={() => router.push('/dashboard')}>←&nbsp; Volver al Dashboard</button>
+        <button className="go-dashboardButton" style={styles.dashboardButton} onClick={() => router.push('/dashboard')}>←&nbsp; Volver al Dashboard</button>
       </div>
 
-      <div style={styles.stats}>
-        <div style={styles.statCard}>
-          <div style={styles.statIconBlue}><Icon name="wifi" size={32} /></div>
-          <div><strong style={styles.statNumber}>{connected}</strong><div style={styles.statLabel}>Conectados ahora</div></div>
+      <div className="go-stats" style={styles.stats}>
+        <div className="go-statCard" style={styles.statCard}>
+          <div className="go-statIconBlue" style={styles.statIconBlue}><Icon name="wifi" size={32} /></div>
+          <div><strong className="go-statNumber" style={styles.statNumber}>{connected}</strong><div className="go-statLabel" style={styles.statLabel}>Conectados ahora</div></div>
         </div>
-        <div style={styles.statCard}>
-          <div style={styles.statIconGreen}><Icon name="video" size={30} /></div>
-          <div><strong style={styles.statNumber}>{watching}</strong><div style={styles.statLabel}>Viendo LIVE</div></div>
+        <div className="go-statCard" style={styles.statCard}>
+          <div className="go-statIconGreen" style={styles.statIconGreen}><Icon name="video" size={30} /></div>
+          <div><strong className="go-statNumber" style={styles.statNumber}>{watching}</strong><div className="go-statLabel" style={styles.statLabel}>Viendo LIVE</div></div>
         </div>
-        <div style={styles.statCard}>
-          <div style={styles.statIconAmber}><Icon name="pause" size={28} /></div>
-          <div><strong style={styles.statNumber}>{paused}</strong><div style={styles.statLabel}>Pausados</div></div>
+        <div className="go-statCard" style={styles.statCard}>
+          <div className="go-statIconAmber" style={styles.statIconAmber}><Icon name="pause" size={28} /></div>
+          <div><strong className="go-statNumber" style={styles.statNumber}>{paused}</strong><div className="go-statLabel" style={styles.statLabel}>Pausados</div></div>
         </div>
-        <div style={styles.statCard}>
-          <div style={styles.statIconPurple}><Icon name="cap" size={32} /></div>
-          <div><strong style={styles.statNumber}>{rows.length}</strong><div style={styles.statLabel}>Con acceso/clases</div></div>
+        <div className="go-statCard" style={styles.statCard}>
+          <div className="go-statIconPurple" style={styles.statIconPurple}><Icon name="cap" size={32} /></div>
+          <div><strong className="go-statNumber" style={styles.statNumber}>{rows.length}</strong><div className="go-statLabel" style={styles.statLabel}>Con acceso/clases</div></div>
         </div>
       </div>
 
@@ -830,7 +830,7 @@ export default function GestionOperativaPage() {
       <section style={{...styles.publishCard,maxWidth:1980,margin:'0 auto 18px',borderColor:'rgba(56,189,248,.35)'}}>
         <div style={{...styles.sectionTitle,color:'#7dd3fc'}}>TRANSMISIÓN EN VIVO</div>
         <h2 style={{margin:'8px 0',fontSize:23,fontWeight:900}}>Plataforma que ven los estudiantes</h2>
-        <p style={styles.publishIntro}>Selecciona el reproductor LIVE. Vimeo seguirá utilizándose para las grabaciones y repeticiones. Esta selección no inicia ni cambia las salidas de OBS.</p>
+        <p className="go-publishIntro" style={styles.publishIntro}>Selecciona el reproductor LIVE. Vimeo seguirá utilizándose para las grabaciones y repeticiones. Esta selección no inicia ni cambia las salidas de OBS.</p>
         <div style={{display:'flex',gap:12,flexWrap:'wrap',marginTop:16}}>
           {(['cloudflare','vimeo'] as const).map((provider) => (
             <button key={provider} type="button" disabled={providerSaving}
@@ -846,29 +846,29 @@ export default function GestionOperativaPage() {
       </section>
 
       {/* MÓDULOS OPERATIVOS 2 × 2 — solo reorganización visual */}
-      <div style={{maxWidth:1980,margin:'0 auto 18px',display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:14,alignItems:'start'}}>
+      <div className="go-inline-grid" style={{maxWidth:1980,margin:'0 auto 18px',display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:14,alignItems:'start'}}>
       {/* CONTENIDO DE LA CLASE DE HOY */}
       <div style={{...styles.todayTopicCard,maxWidth:'none',margin:0,height:'100%'}}>
         <div style={{...styles.todayTopicHeader,minHeight:72}}>
-          <div style={styles.todayTopicHeading}>
-            <span style={styles.todayTopicIcon}><Icon name="sparkles" size={31} /></span>
+          <div className="go-todayTopicHeading" style={styles.todayTopicHeading}>
+            <span className="go-todayTopicIcon" style={styles.todayTopicIcon}><Icon name="sparkles" size={31} /></span>
             <div>
-              <div style={styles.todayTopicEyebrow}>CLASE DE HOY</div>
-              <h2 style={styles.todayTopicTitle}>Contenido decidido por el instructor</h2>
-              <p style={styles.todayTopicIntro}>Escribe el tema que verán los estudiantes en su dashboard. La clase diaria comienza a las <strong style={{ color: '#fff' }}>09:00 AM · hora de New York</strong>.</p>
+              <div className="go-todayTopicEyebrow" style={styles.todayTopicEyebrow}>CLASE DE HOY</div>
+              <h2 className="go-todayTopicTitle" style={styles.todayTopicTitle}>Contenido decidido por el instructor</h2>
+              <p className="go-todayTopicIntro" style={styles.todayTopicIntro}>Escribe el tema que verán los estudiantes en su dashboard. La clase diaria comienza a las <strong style={{ color: '#fff' }}>09:00 AM · hora de New York</strong>.</p>
             </div>
           </div>
-          <div style={styles.todayTopicStatus}>
-            <span style={styles.todayTopicStatusDot} />
+          <div className="go-todayTopicStatus" style={styles.todayTopicStatus}>
+            <span className="go-todayTopicStatusDot" style={styles.todayTopicStatusDot} />
             {savedTodayClassTopic ? 'PUBLICADO' : 'SIN PUBLICAR'}
           </div>
         </div>
 
-        <div style={styles.todayTopicGrid}>
+        <div className="go-todayTopicGrid" style={styles.todayTopicGrid}>
           <div>
-            <div style={styles.fieldLabel}>Tema / contenido de hoy</div>
-            <div style={styles.todayTopicInputShell}>
-              <span style={styles.todayTopicInputIcon}><Icon name="sparkles" size={25} /></span>
+            <div className="go-fieldLabel" style={styles.fieldLabel}>Tema / contenido de hoy</div>
+            <div className="go-todayTopicInputShell" style={styles.todayTopicInputShell}>
+              <span className="go-todayTopicInputIcon" style={styles.todayTopicInputIcon}><Icon name="sparkles" size={25} /></span>
               <input
                 value={todayClassTopic}
                 onChange={(e) => {
@@ -880,9 +880,9 @@ export default function GestionOperativaPage() {
                 style={styles.todayTopicInput}
                 disabled={topicLoading || topicSaving}
               />
-              <span style={styles.todayTopicCounter}>{todayClassTopic.length}/140</span>
+              <span className="go-todayTopicCounter" style={styles.todayTopicCounter}>{todayClassTopic.length}/140</span>
             </div>
-            <div style={styles.fieldHelp}>Este texto se mostrará en la tarjeta “Clase de hoy” del portal de estudiantes.</div>
+            <div className="go-fieldHelp" style={styles.fieldHelp}>Este texto se mostrará en la tarjeta “Clase de hoy” del portal de estudiantes.</div>
           </div>
 
           <button
@@ -899,10 +899,10 @@ export default function GestionOperativaPage() {
           </button>
         </div>
 
-        <div style={styles.todayTopicPreview}>
-          <span style={styles.todayTopicPreviewLabel}>VISTA PREVIA</span>
-          <span style={styles.todayTopicPreviewText}>{todayClassTopic.trim() || 'Aquí aparecerá el tema de la clase de hoy.'}</span>
-          <span style={styles.todayTopicPreviewTime}>09:00 AM NY</span>
+        <div className="go-todayTopicPreview" style={styles.todayTopicPreview}>
+          <span className="go-todayTopicPreviewLabel" style={styles.todayTopicPreviewLabel}>VISTA PREVIA</span>
+          <span className="go-todayTopicPreviewText" style={styles.todayTopicPreviewText}>{todayClassTopic.trim() || 'Aquí aparecerá el tema de la clase de hoy.'}</span>
+          <span className="go-todayTopicPreviewTime" style={styles.todayTopicPreviewTime}>09:00 AM NY</span>
         </div>
 
         {topicNotice ? <div style={topicNotice.startsWith('Publicado') ? styles.todayTopicSuccess : styles.todayTopicError}>{topicNotice}</div> : null}
@@ -911,35 +911,35 @@ export default function GestionOperativaPage() {
       {/* PUBLICACIÓN DE VIDEOS ARRIBA DE LOS ESTUDIANTES */}
       <div style={{...styles.publishCard,maxWidth:'none',margin:0,height:'100%'}}>
         <div style={{minHeight:76}}>
-          <div style={styles.sectionTitle}>PUBLICAR</div>
-          <p style={styles.publishIntro}>Selecciona el tipo de video. El portal aplicará automáticamente las reglas correspondientes.</p>
+          <div className="go-sectionTitle" style={styles.sectionTitle}>PUBLICAR</div>
+          <p className="go-publishIntro" style={styles.publishIntro}>Selecciona el tipo de video. El portal aplicará automáticamente las reglas correspondientes.</p>
         </div>
 
         <div style={{...styles.typeTabs,marginTop:14}}>
           <button type="button" style={publishType === 'daily' ? styles.typeTabActive : styles.typeTab} onClick={() => selectPublishType('daily')}>
-            <span style={styles.typeIconBlue}><Icon name="calendar" size={28} /></span>
-            <span><strong style={styles.typeTitle}>Clase diaria</strong><small style={styles.tabSub}>Desde una sesión LIVE</small></span>
-            {publishType === 'daily' ? <span style={styles.activeArrow} /> : null}
+            <span className="go-typeIconBlue" style={styles.typeIconBlue}><Icon name="calendar" size={28} /></span>
+            <span><strong className="go-typeTitle" style={styles.typeTitle}>Clase diaria</strong><small className="go-tabSub" style={styles.tabSub}>Desde una sesión LIVE</small></span>
+            {publishType === 'daily' ? <span className="go-activeArrow" style={styles.activeArrow} /> : null}
           </button>
 
           <button type="button" style={publishType === 'course' ? styles.typeTabActiveCourse : styles.typeTab} onClick={() => selectPublishType('course')}>
-            <span style={styles.typeIconAmber}><Icon name="cap" size={30} /></span>
-            <span><strong style={styles.typeTitle}>Curso intensivo</strong><small style={styles.tabSub}>Solo para estudiantes del curso</small></span>
-            {publishType === 'course' ? <span style={styles.activeArrow} /> : null}
+            <span className="go-typeIconAmber" style={styles.typeIconAmber}><Icon name="cap" size={30} /></span>
+            <span><strong className="go-typeTitle" style={styles.typeTitle}>Curso intensivo</strong><small className="go-tabSub" style={styles.tabSub}>Solo para estudiantes del curso</small></span>
+            {publishType === 'course' ? <span className="go-activeArrow" style={styles.activeArrow} /> : null}
           </button>
 
           <button type="button" style={publishType === 'special' ? styles.typeTabActiveSpecial : styles.typeTab} onClick={() => selectPublishType('special')}>
-            <span style={styles.typeIconGreen}><Icon name="gift" size={29} /></span>
-            <span><strong style={styles.typeTitle}>Contenido gratuito</strong><small style={styles.tabSub}>No descuenta a nadie</small></span>
-            {publishType === 'special' ? <span style={styles.activeArrow} /> : null}
+            <span className="go-typeIconGreen" style={styles.typeIconGreen}><Icon name="gift" size={29} /></span>
+            <span><strong className="go-typeTitle" style={styles.typeTitle}>Contenido gratuito</strong><small className="go-tabSub" style={styles.tabSub}>No descuenta a nadie</small></span>
+            {publishType === 'special' ? <span className="go-activeArrow" style={styles.activeArrow} /> : null}
           </button>
         </div>
 
         <div style={publishType === 'daily' ? styles.replayGrid : styles.publishGrid}>
           <div>
-            <div style={styles.fieldLabel}>ID de Vimeo</div>
-            <div style={styles.inputShell}>
-              <span style={styles.inputIconVimeo}><Icon name="vimeo" size={29} /></span>
+            <div className="go-fieldLabel" style={styles.fieldLabel}>ID de Vimeo</div>
+            <div className="go-inputShell" style={styles.inputShell}>
+              <span className="go-inputIconVimeo" style={styles.inputIconVimeo}><Icon name="vimeo" size={29} /></span>
               <input
                 value={vimeoId}
                 onChange={(e) => setVimeoId(e.target.value.replace(/\D/g, ''))}
@@ -948,13 +948,13 @@ export default function GestionOperativaPage() {
                 style={styles.inputInside}
               />
             </div>
-            <div style={styles.fieldHelp}>Ingresa únicamente el número del video de Vimeo.</div>
+            <div className="go-fieldHelp" style={styles.fieldHelp}>Ingresa únicamente el número del video de Vimeo.</div>
           </div>
 
           {(publishType === 'course' || publishType === 'special') && (
             <div>
-              <div style={styles.fieldLabel}>{publishType === 'course' ? 'Nombre del curso / clase' : 'Nombre personalizado'}</div>
-              <div style={styles.inputShell}>
+              <div className="go-fieldLabel" style={styles.fieldLabel}>{publishType === 'course' ? 'Nombre del curso / clase' : 'Nombre personalizado'}</div>
+              <div className="go-inputShell" style={styles.inputShell}>
                 <input
                   value={videoTitle}
                   onChange={(e) => setVideoTitle(e.target.value)}
@@ -962,18 +962,18 @@ export default function GestionOperativaPage() {
                   style={{ ...styles.inputInside, paddingLeft: 16 }}
                 />
               </div>
-              <div style={styles.fieldHelp}>{publishType === 'course' ? 'Se publica exclusivamente para los estudiantes del curso.' : 'Este contenido se publica sin descontar clases.'}</div>
+              <div className="go-fieldHelp" style={styles.fieldHelp}>{publishType === 'course' ? 'Se publica exclusivamente para los estudiantes del curso.' : 'Este contenido se publica sin descontar clases.'}</div>
             </div>
           )}
 
           {publishType === 'daily' && (
             <div>
-              <div style={styles.fieldLabel}>Sesión LIVE</div>
+              <div className="go-fieldLabel" style={styles.fieldLabel}>Sesión LIVE</div>
               <button type="button" style={styles.sessionButtonLarge} onClick={() => setSessionPickerOpen(true)}>
-                <span style={styles.sessionButtonLeft}><span style={styles.broadcastIcon}><Icon name="broadcast" size={27} /></span><span>{selectedSession ? `${formatSessionDate(selectedSession.started_at)} → ${formatSessionDate(selectedSession.ended_at)}` : 'Seleccionar sesión LIVE'}</span></span>
+                <span className="go-sessionButtonLeft" style={styles.sessionButtonLeft}><span className="go-broadcastIcon" style={styles.broadcastIcon}><Icon name="broadcast" size={27} /></span><span>{selectedSession ? `${formatSessionDate(selectedSession.started_at)} → ${formatSessionDate(selectedSession.ended_at)}` : 'Seleccionar sesión LIVE'}</span></span>
                 <span style={{ fontSize: 20, opacity: .9 }}>⌄</span>
               </button>
-              <div style={styles.fieldHelp}>Solo se muestran sesiones finalizadas sin repetición publicada.</div>
+              <div className="go-fieldHelp" style={styles.fieldHelp}>Solo se muestran sesiones finalizadas sin repetición publicada.</div>
             </div>
           )}
 
@@ -1001,36 +1001,36 @@ export default function GestionOperativaPage() {
         </div>
 
         {publishType === 'daily' && (
-          <div style={styles.publishFoot}>{pendingSessions.length} sesión(es) finalizada(s) pendiente(s) de repetición. Las sesiones ya asociadas no pueden seleccionarse nuevamente.</div>
+          <div className="go-publishFoot" style={styles.publishFoot}>{pendingSessions.length} sesión(es) finalizada(s) pendiente(s) de repetición. Las sesiones ya asociadas no pueden seleccionarse nuevamente.</div>
         )}
         {publishType === 'course' && (
-          <div style={styles.publishFoot}>Esta publicación corresponde a course_500 y descuenta según la configuración de INTENSIVE_TWO_DAY.</div>
+          <div className="go-publishFoot" style={styles.publishFoot}>Esta publicación corresponde a course_500 y descuenta según la configuración de INTENSIVE_TWO_DAY.</div>
         )}
         {publishType === 'special' && (
-          <div style={styles.publishFoot}>Este contenido es gratuito: se publica como especial y no descuenta clases a ningún estudiante.</div>
+          <div className="go-publishFoot" style={styles.publishFoot}>Este contenido es gratuito: se publica como especial y no descuenta clases a ningún estudiante.</div>
         )}
       </div>
 
       {/* FECHA DEL PRÓXIMO CURSO INTENSIVO */}
       <div style={{ ...styles.todayTopicCard, maxWidth:'none', margin:0, gridColumn:'1 / -1', borderColor: 'rgba(245,158,11,.34)', background: 'radial-gradient(circle at 0% 0%,rgba(245,158,11,.12),transparent 34%), linear-gradient(180deg,rgba(24,20,12,.94),rgba(12,16,27,.92))' }}>
         <div style={{...styles.todayTopicHeader,minHeight:72}}>
-          <div style={styles.todayTopicHeading}>
+          <div className="go-todayTopicHeading" style={styles.todayTopicHeading}>
             <span style={{ ...styles.todayTopicIcon, color: '#fbbf24', borderColor: 'rgba(245,158,11,.42)', background: 'rgba(245,158,11,.10)' }}><Icon name="calendar" size={31} /></span>
             <div>
               <div style={{ ...styles.todayTopicEyebrow, color: '#fbbf24' }}>CURSO INTENSIVO</div>
-              <h2 style={styles.todayTopicTitle}>Fecha del próximo curso</h2>
-              <p style={styles.todayTopicIntro}>Configura aquí la fecha oficial. Se guarda en Supabase y conserva la lógica existente para la activación del curso.</p>
+              <h2 className="go-todayTopicTitle" style={styles.todayTopicTitle}>Fecha del próximo curso</h2>
+              <p className="go-todayTopicIntro" style={styles.todayTopicIntro}>Configura aquí la fecha oficial. Se guarda en Supabase y conserva la lógica existente para la activación del curso.</p>
             </div>
           </div>
         </div>
         <div style={{ ...styles.todayTopicGrid, marginTop: 18 }}>
           <div>
-            <div style={styles.fieldLabel}>Fecha de inicio</div>
-            <div style={styles.inputShell}>
+            <div className="go-fieldLabel" style={styles.fieldLabel}>Fecha de inicio</div>
+            <div className="go-inputShell" style={styles.inputShell}>
               <span style={{ ...styles.inputIconVimeo, color: '#fbbf24' }}><Icon name="calendar" size={27} /></span>
               <input type="date" value={courseDate} onChange={(e) => { setCourseDate(e.target.value); setCourseDateNotice(null); }} style={styles.inputInside} disabled={courseDateLoading || courseDateSaving} />
             </div>
-            <div style={styles.fieldHelp}>Fecha del próximo curso intensivo.</div>
+            <div className="go-fieldHelp" style={styles.fieldHelp}>Fecha del próximo curso intensivo.</div>
           </div>
           <button type="button" style={{ ...styles.todayTopicButton, opacity: courseDateLoading || courseDateSaving || !courseDate ? .55 : 1 }} disabled={courseDateLoading || courseDateSaving || !courseDate} onClick={saveCourseDateSetting}>
             <Icon name="send" size={23} /> {courseDateSaving ? 'Guardando...' : 'Guardar fecha'}
@@ -1051,16 +1051,16 @@ export default function GestionOperativaPage() {
 
         <div style={{marginTop:14,padding:14,borderRadius:14,border:'1px solid rgba(148,163,184,.20)',background:'rgba(3,13,28,.52)'}}>
           <div>
-            <div style={styles.fieldLabel}>Estrategias de la Bitácora</div>
+            <div className="go-fieldLabel" style={styles.fieldLabel}>Estrategias de la Bitácora</div>
             <div style={{...styles.fieldHelp,marginTop:0}}>Solo las estrategias publicadas aparecen en los desplegables del Dashboard y se usan al generar ejercicios.</div>
           </div>
-          <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 120px',gap:9,minWidth:0,marginTop:12}}>
+          <div className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 120px',gap:9,minWidth:0,marginTop:12}}>
             <div style={{...styles.inputShell,minHeight:51}}><input value={newStrategyName} onChange={(e)=>setNewStrategyName(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter')addTradeStrategy();}} placeholder="Nueva estrategia" style={{...styles.inputInside,paddingLeft:16}} /></div>
             <button type="button" onClick={addTradeStrategy} disabled={tradingAdminBusy||!newStrategyName.trim()} style={{width:'100%',height:51,border:0,borderRadius:10,background:'linear-gradient(180deg,#188cff,#0767e6)',color:'#fff',fontWeight:950,cursor:'pointer',opacity:(tradingAdminBusy || !newStrategyName.trim()) ? .55 : 1}}>+ Agregar</button>
           </div>
 
           <div style={{display:'grid',gap:8,marginTop:10}}>
-            {tradeStrategies.map((row)=><div key={row.id} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 104px 104px 92px',gap:9,alignItems:'center',padding:9,borderRadius:10,border:'1px solid rgba(148,163,184,.14)',background:'rgba(6,20,39,.68)'}}>
+            {tradeStrategies.map((row)=><div key={row.id} className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 104px 104px 92px',gap:9,alignItems:'center',padding:9,borderRadius:10,border:'1px solid rgba(148,163,184,.14)',background:'rgba(6,20,39,.68)'}}>
               <input defaultValue={row.name} disabled={tradingAdminBusy} onBlur={(e)=>renameTradeStrategy(row,e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter'){(e.currentTarget as HTMLInputElement).blur();}}} style={{height:40,borderRadius:9,border:'1px solid rgba(123,163,207,.30)',background:'#07172a',color:'#fff',padding:'0 12px',fontSize:14,fontWeight:800}} />
               <span style={{textAlign:'center',fontSize:11,fontWeight:950,color:row.active?'#86efac':'#94a3b8'}}>{row.active?'PUBLICADA':'OCULTA'}</span>
               <button type="button" disabled={tradingAdminBusy} onClick={()=>toggleTradeStrategy(row)} style={{height:40,borderRadius:9,border:'1px solid rgba(96,165,250,.34)',background:'rgba(30,64,175,.18)',color:'#dbeafe',fontWeight:900,cursor:'pointer'}}>{row.active?'Ocultar':'Publicar'}</button>
@@ -1101,24 +1101,24 @@ export default function GestionOperativaPage() {
               </button>
             </div>
           </div>
-          <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr)) auto',gap:10,marginTop:12,alignItems:'end'}}>
+          <div className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr)) auto',gap:10,marginTop:12,alignItems:'end'}}>
             {[
               ['Estudiantes',metricsSimStudents,setMetricsSimStudents],
               ['Presentes LIVE',metricsSimPresentLive,setMetricsSimPresentLive],
               ['Pausados',metricsSimPaused,setMetricsSimPaused],
               ['Conectados ahora',metricsSimConnected,setMetricsSimConnected],
-            ].map(([label,value,setter]:any)=><div key={label}><div style={{...styles.fieldLabel,fontSize:12}}>{label}</div><div style={styles.inputShell}><input type="number" min={0} value={value} onChange={e=>setter(e.target.value)} style={{...styles.inputInside,paddingLeft:14}} /></div></div>)}
+            ].map(([label,value,setter]:any)=><div key={label}><div style={{...styles.fieldLabel,fontSize:12}}>{label}</div><div className="go-inputShell" style={styles.inputShell}><input type="number" min={0} value={value} onChange={e=>setter(e.target.value)} style={{...styles.inputInside,paddingLeft:14}} /></div></div>)}
             <button type="button" disabled={metricsSimulationBusy} onClick={()=>saveMetricsSimulation()} style={{...styles.button,height:42,minWidth:110,whiteSpace:'nowrap',alignSelf:'end',display:'inline-flex',alignItems:'center',justifyContent:'center'}}>{metricsSimulationBusy?'Guardando…':'Guardar'}</button>
           </div>
         </div>
 
-        <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:10,marginTop:16}}>
-          <div><div style={{...styles.fieldLabel,fontSize:13}}>Frecuencia mínima (seg)</div><div style={styles.inputShell}><input type="number" min={5} value={chatSimMinInterval} onChange={e=>setChatSimMinInterval(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div></div>
-          <div><div style={{...styles.fieldLabel,fontSize:13}}>Frecuencia máxima (seg)</div><div style={styles.inputShell}><input type="number" min={5} value={chatSimMaxInterval} onChange={e=>setChatSimMaxInterval(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div></div>
-          <div><div style={{...styles.fieldLabel,fontSize:13}}>Máximo por sesión</div><div style={styles.inputShell}><input type="number" min={1} max={1000} value={chatSimMaxMessages} onChange={e=>setChatSimMaxMessages(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div></div>
-          <div><div style={{...styles.fieldLabel,fontSize:13}}>Mensajes ganadores (%)</div><div style={styles.inputShell}><input type="number" min={0} max={100} value={chatSimWinnerPct} onChange={e=>setChatSimWinnerPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12}}>Ej: 85 = aproximadamente 85% positivos y 15% negativos.</div></div>
-          <div><div style={{...styles.fieldLabel,fontSize:13}}>Pérdida mínima (%)</div><div style={styles.inputShell}><input type="number" max={-1} value={chatSimLossMinPct} onChange={e=>setChatSimLossMinPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12}}>Ej: -15</div></div>
-          <div><div style={{...styles.fieldLabel,fontSize:13}}>Pérdida máxima (%)</div><div style={styles.inputShell}><input type="number" max={-1} value={chatSimLossMaxPct} onChange={e=>setChatSimLossMaxPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12}}>Ej: -5. Puede salir “Me sacó con -10%”.</div></div>
+        <div className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:10,marginTop:16}}>
+          <div><div style={{...styles.fieldLabel,fontSize:13}}>Frecuencia mínima (seg)</div><div className="go-inputShell" style={styles.inputShell}><input type="number" min={5} value={chatSimMinInterval} onChange={e=>setChatSimMinInterval(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div></div>
+          <div><div style={{...styles.fieldLabel,fontSize:13}}>Frecuencia máxima (seg)</div><div className="go-inputShell" style={styles.inputShell}><input type="number" min={5} value={chatSimMaxInterval} onChange={e=>setChatSimMaxInterval(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div></div>
+          <div><div style={{...styles.fieldLabel,fontSize:13}}>Máximo por sesión</div><div className="go-inputShell" style={styles.inputShell}><input type="number" min={1} max={1000} value={chatSimMaxMessages} onChange={e=>setChatSimMaxMessages(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div></div>
+          <div><div style={{...styles.fieldLabel,fontSize:13}}>Mensajes ganadores (%)</div><div className="go-inputShell" style={styles.inputShell}><input type="number" min={0} max={100} value={chatSimWinnerPct} onChange={e=>setChatSimWinnerPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12}}>Ej: 85 = aproximadamente 85% positivos y 15% negativos.</div></div>
+          <div><div style={{...styles.fieldLabel,fontSize:13}}>Pérdida mínima (%)</div><div className="go-inputShell" style={styles.inputShell}><input type="number" max={-1} value={chatSimLossMinPct} onChange={e=>setChatSimLossMinPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12}}>Ej: -15</div></div>
+          <div><div style={{...styles.fieldLabel,fontSize:13}}>Pérdida máxima (%)</div><div className="go-inputShell" style={styles.inputShell}><input type="number" max={-1} value={chatSimLossMaxPct} onChange={e=>setChatSimLossMaxPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12}}>Ej: -5. Puede salir “Me sacó con -10%”.</div></div>
         </div>
         <div style={{display:'flex',gap:10,marginTop:12,flexWrap:'wrap'}}>
           <button type="button" disabled={chatSimulationBusy} onClick={()=>saveChatSimulationSettings()} style={styles.button}>Guardar configuración</button>
@@ -1146,18 +1146,18 @@ export default function GestionOperativaPage() {
           </div>;
         })() : null}
 
-        <div style={{display:'grid',gridTemplateColumns:'minmax(390px,.82fr) minmax(520px,1.18fr)',gap:14,marginTop:16,alignItems:'stretch'}}>
+        <div className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'minmax(390px,.82fr) minmax(520px,1.18fr)',gap:14,marginTop:16,alignItems:'stretch'}}>
           <div style={{padding:14,borderRadius:14,border:'1px solid rgba(52,211,153,.20)',background:'rgba(3,18,29,.58)',height:'100%',boxSizing:'border-box'}}>
             <div style={{...styles.fieldLabel,fontSize:15}}>Símbolos y rentabilidad</div>
-            <div style={{display:'grid',gridTemplateColumns:'minmax(100px,.7fr) 88px 88px minmax(190px,1.3fr) 102px',gap:8}}>
-              <div style={styles.inputShell}><input value={chatSimTicker} onChange={e=>setChatSimTicker(e.target.value.toUpperCase())} placeholder="AAPL" style={{...styles.inputInside,paddingLeft:14}} /></div>
-              <div style={styles.inputShell}><input type="number" value={chatSimMinPct} onChange={e=>setChatSimMinPct(e.target.value)} placeholder="Min %" style={{...styles.inputInside,paddingLeft:12}} /></div>
-              <div style={styles.inputShell}><input type="number" value={chatSimMaxPct} onChange={e=>setChatSimMaxPct(e.target.value)} placeholder="Max %" style={{...styles.inputInside,paddingLeft:12}} /></div>
-              <div style={styles.inputShell}><select value={chatSimStrategyId} onChange={e=>setChatSimStrategyId(e.target.value)} style={{...styles.inputInside,paddingLeft:12,appearance:'auto',colorScheme:'dark',background:'#0b1d33',color:'#fff'}}><option value="" style={{background:'#0b1d33',color:'#fff'}}>Seleccionar estrategia</option>{tradeStrategies.filter(s=>s.active).map(s=><option key={s.id} value={s.id} style={{background:'#0b1d33',color:'#fff'}}>{s.name}</option>)}</select></div>
+            <div className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'minmax(100px,.7fr) 88px 88px minmax(190px,1.3fr) 102px',gap:8}}>
+              <div className="go-inputShell" style={styles.inputShell}><input value={chatSimTicker} onChange={e=>setChatSimTicker(e.target.value.toUpperCase())} placeholder="AAPL" style={{...styles.inputInside,paddingLeft:14}} /></div>
+              <div className="go-inputShell" style={styles.inputShell}><input type="number" value={chatSimMinPct} onChange={e=>setChatSimMinPct(e.target.value)} placeholder="Min %" style={{...styles.inputInside,paddingLeft:12}} /></div>
+              <div className="go-inputShell" style={styles.inputShell}><input type="number" value={chatSimMaxPct} onChange={e=>setChatSimMaxPct(e.target.value)} placeholder="Max %" style={{...styles.inputInside,paddingLeft:12}} /></div>
+              <div className="go-inputShell" style={styles.inputShell}><select value={chatSimStrategyId} onChange={e=>setChatSimStrategyId(e.target.value)} style={{...styles.inputInside,paddingLeft:12,appearance:'auto',colorScheme:'dark',background:'#0b1d33',color:'#fff'}}><option value="" style={{background:'#0b1d33',color:'#fff'}}>Seleccionar estrategia</option>{tradeStrategies.filter(s=>s.active).map(s=><option key={s.id} value={s.id} style={{background:'#0b1d33',color:'#fff'}}>{s.name}</option>)}</select></div>
               <button type="button" disabled={chatSimulationBusy||!chatSimStrategyId} onClick={addChatSimulationSymbol} style={{...styles.button,padding:'9px 12px'}}>+ Agregar</button>
             </div>
             <div style={{display:'grid',gap:7,marginTop:10,maxHeight:180,overflowY:'auto',paddingRight:3}}>
-              {chatSimulationSymbols.map(row=>{const strategyName=tradeStrategies.find(s=>s.id===row.strategy_id)?.name || 'Sin estrategia'; return <div key={row.id} style={{display:'grid',gridTemplateColumns:'minmax(70px,.7fr) auto auto minmax(150px,1.3fr) 72px',gap:10,alignItems:'center',padding:'9px 10px',borderRadius:9,background:'rgba(6,30,42,.72)',border:'1px solid rgba(148,163,184,.12)'}}>
+              {chatSimulationSymbols.map(row=>{const strategyName=tradeStrategies.find(s=>s.id===row.strategy_id)?.name || 'Sin estrategia'; return <div key={row.id} className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'minmax(70px,.7fr) auto auto minmax(150px,1.3fr) 72px',gap:10,alignItems:'center',padding:'9px 10px',borderRadius:9,background:'rgba(6,30,42,.72)',border:'1px solid rgba(148,163,184,.12)'}}>
                 <strong style={{fontSize:15}}>{row.ticker}</strong><span style={{fontSize:14}}>{Number(row.min_pct)}%</span><span style={{fontSize:14}}>→ {Number(row.max_pct)}%</span><span style={{fontSize:13,fontWeight:850,color:row.strategy_id?'#bfdbfe':'#fca5a5'}}>{strategyName}</span>
                 <button type="button" onClick={()=>deleteChatSimulationSymbol(row.id)} disabled={chatSimulationBusy} style={{height:32,alignSelf:'center',margin:'2px 0',borderRadius:9,border:'1px solid rgba(248,113,113,.30)',background:'rgba(127,29,29,.18)',color:'#fecaca',fontWeight:900,cursor:'pointer'}}>Eliminar</button>
               </div>})}
@@ -1169,20 +1169,20 @@ export default function GestionOperativaPage() {
             <div style={{...styles.fieldHelp,fontSize:13,marginTop:6,lineHeight:1.55}}>Cada símbolo usa exclusivamente la estrategia seleccionada al agregarlo. El porcentaje también sale únicamente del rango configurado para ese símbolo.</div>
           </div>
 
-          <div style={{gridColumn:'1 / -1',display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:14}}>
+          <div className="go-inline-grid" style={{gridColumn:'1 / -1',display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:14}}>
             {[
               {title:'Expresiones', value:chatSimExpression, set:setChatSimExpression, placeholder:'Ej: Espectacular!', items:chatSimulationExpressions, kind:'expression' as const, add:()=>addChatSimulationContent('expression')},
               {title:'Plantillas positivas', value:chatSimTemplate, set:setChatSimTemplate, placeholder:'{expression} {ticker} +{pct}%', items:chatSimulationTemplates, kind:'template' as const, add:()=>addChatSimulationContent('template')},
               {title:'Plantillas no positivas', value:chatSimLossTemplate, set:setChatSimLossTemplate, placeholder:'Me sacó {ticker} con {pct}%', items:chatSimulationLossTemplates, kind:'loss_template' as const, add:addChatSimulationLossTemplate}
             ].map(bank=><div key={bank.title} style={{padding:14,borderRadius:14,border:'1px solid rgba(37,99,235,.28)',background:'rgba(3,18,29,.58)',minWidth:0}}>
               <div style={{...styles.fieldLabel,fontSize:15}}>{bank.title}</div>
-              <div style={{display:'grid',gridTemplateColumns:'1fr 100px',gap:8}}>
-                <div style={styles.inputShell}><input value={bank.value} onChange={e=>bank.set(e.target.value)} placeholder={bank.placeholder} style={{...styles.inputInside,paddingLeft:14}} /></div>
+              <div className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'1fr 100px',gap:8}}>
+                <div className="go-inputShell" style={styles.inputShell}><input value={bank.value} onChange={e=>bank.set(e.target.value)} placeholder={bank.placeholder} style={{...styles.inputInside,paddingLeft:14}} /></div>
                 <button type="button" disabled={chatSimulationBusy||!bank.value.trim()} onClick={bank.add} style={{...styles.button,padding:'9px 10px'}}>+ Agregar</button>
               </div>
               <div style={{...styles.fieldHelp,fontSize:12,margin:'8px 0 6px'}}>Activas: {bank.items.length}</div>
               <div style={{display:'grid',gap:6,maxHeight:190,overflowY:'auto',paddingRight:3}}>
-                {bank.items.map(x=><div key={x.id} style={{display:'grid',gridTemplateColumns:'1fr 76px',alignItems:'center',gap:8,padding:'7px 8px',border:'1px solid rgba(148,163,184,.14)',borderRadius:8,minWidth:0,background:'rgba(8,28,53,.48)'}}>
+                {bank.items.map(x=><div key={x.id} className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'1fr 76px',alignItems:'center',gap:8,padding:'7px 8px',border:'1px solid rgba(148,163,184,.14)',borderRadius:8,minWidth:0,background:'rgba(8,28,53,.48)'}}>
                   <span title={x.text} style={{fontSize:14,fontWeight:750,lineHeight:1.35,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{x.text}</span>
                   <button type="button" disabled={chatSimulationBusy} onClick={()=>removeChatSimulationText(bank.kind,x.id)} style={{height:36,borderRadius:9,border:'1px solid rgba(248,113,113,.30)',background:'rgba(127,29,29,.18)',color:'#fecaca',fontWeight:900,cursor:'pointer'}}>Eliminar</button>
                 </div>)}
@@ -1194,25 +1194,25 @@ export default function GestionOperativaPage() {
         {chatSimulationNotice?<div style={{marginTop:13,padding:'10px 12px',borderRadius:10,border:'1px solid rgba(52,211,153,.25)',background:'rgba(5,150,105,.10)',color:'#d1fae5',fontSize:14,fontWeight:750}}>{chatSimulationNotice}</div>:null}
       </div>
 
-      <div style={styles.studentsCard}>
-        <div style={styles.studentsHeader}>
+      <div className="go-studentsCard" style={styles.studentsCard}>
+        <div className="go-studentsHeader" style={styles.studentsHeader}>
           <div>
-            <div style={styles.sectionTitle}>ESTUDIANTES</div>
-            <h2 style={styles.studentsTitle}>Control académico</h2>
+            <div className="go-sectionTitle" style={styles.sectionTitle}>ESTUDIANTES</div>
+            <h2 className="go-studentsTitle" style={styles.studentsTitle}>Control académico</h2>
           </div>
-          <div style={styles.searchShell}>
+          <div className="go-searchShell" style={styles.searchShell}>
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar nombre o correo..." style={styles.searchInput} />
-            <span style={styles.searchIcon}><Icon name="search" size={22} /></span>
+            <span className="go-searchIcon" style={styles.searchIcon}><Icon name="search" size={22} /></span>
           </div>
         </div>
 
-        {message ? <div style={styles.notice}>{message}</div> : null}
+        {message ? <div className="go-notice" style={styles.notice}>{message}</div> : null}
 
         <div style={{ overflow: 'auto', maxHeight: '620px', scrollbarGutter: 'stable' }}>
-          <table style={styles.table}>
+          <table className="go-table" style={styles.table}>
             <thead><tr>
-              <th style={styles.th}>Estudiante</th><th style={styles.th}>Estado</th><th style={styles.th}>Saldo</th>
-              <th style={styles.th}>Portal</th><th style={styles.th}>LIVE</th><th style={styles.th}>Acciones</th>
+              <th className="go-th" style={styles.th}>Estudiante</th><th className="go-th" style={styles.th}>Estado</th><th className="go-th" style={styles.th}>Saldo</th>
+              <th className="go-th" style={styles.th}>Portal</th><th className="go-th" style={styles.th}>LIVE</th><th className="go-th" style={styles.th}>Acciones</th>
             </tr></thead>
             <tbody>
               {filtered.map((row) => {
@@ -1220,20 +1220,20 @@ export default function GestionOperativaPage() {
                 const online = isRecent(row.last_seen);
                 return (
                   <tr key={row.user_id}>
-                    <td style={styles.td}>
-                      <div style={styles.studentIdentity}>
-                        <div style={styles.avatar}>{initialsForName(row.full_name)}</div>
+                    <td className="go-td" style={styles.td}>
+                      <div className="go-studentIdentity" style={styles.studentIdentity}>
+                        <div className="go-avatar" style={styles.avatar}>{initialsForName(row.full_name)}</div>
                         <div>
-                          <div style={styles.studentName}>{formatPersonName(row.full_name)}</div>
-                          <div style={styles.studentEmail}>{row.email}</div>
+                          <div className="go-studentName" style={styles.studentName}>{formatPersonName(row.full_name)}</div>
+                          <div className="go-studentEmail" style={styles.studentEmail}>{row.email}</div>
                         </div>
                       </div>
                     </td>
-                    <td style={styles.td}><span style={row.is_paused ? styles.pillPaused : styles.pillActive}>{row.is_paused ? '⏸ PAUSADO' : '● ACTIVO'}</span></td>
-                    <td style={styles.td}><strong style={styles.balanceMain}>{row.remaining_classes} restantes</strong><div style={styles.studentEmail}>{row.classes_used}/{row.total_classes} usadas</div></td>
-                    <td style={styles.td}>{online ? '🟢 Conectado' : '—'}</td>
-                    <td style={styles.td}>{online && row.is_watching ? '🔴 Viendo' : '—'}</td>
-                    <td style={styles.td}>
+                    <td className="go-td" style={styles.td}><span style={row.is_paused ? styles.pillPaused : styles.pillActive}>{row.is_paused ? '⏸ PAUSADO' : '● ACTIVO'}</span></td>
+                    <td className="go-td" style={styles.td}><strong className="go-balanceMain" style={styles.balanceMain}>{row.remaining_classes} restantes</strong><div className="go-studentEmail" style={styles.studentEmail}>{row.classes_used}/{row.total_classes} usadas</div></td>
+                    <td className="go-td" style={styles.td}>{online ? '🟢 Conectado' : '—'}</td>
+                    <td className="go-td" style={styles.td}>{online && row.is_watching ? '🔴 Viendo' : '—'}</td>
+                    <td className="go-td" style={styles.td}>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                         <button disabled={busy} style={styles.action} onClick={() => openCounterModal(row, 'add_package')}>＋ Paquete</button>
                         <button disabled={busy || row.total_classes <= row.classes_used} style={styles.action} onClick={() => openCounterModal(row, 'remove_package')}>− Paquete</button>
@@ -1254,19 +1254,19 @@ export default function GestionOperativaPage() {
 
       {/* MODAL: SELECCIONAR SESIÓN */}
       {sessionPickerOpen && (
-        <div style={styles.modalBackdrop} onMouseDown={() => setSessionPickerOpen(false)}>
-          <div style={styles.modal} onMouseDown={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
-              <div><div style={styles.eyebrow}>REPETICIÓN</div><h2 style={{ margin: '6px 0 0' }}>Seleccionar sesión LIVE</h2></div>
-              <button style={styles.closeButton} onClick={() => setSessionPickerOpen(false)}>×</button>
+        <div className="go-modalBackdrop" style={styles.modalBackdrop} onMouseDown={() => setSessionPickerOpen(false)}>
+          <div className="go-modal" style={styles.modal} onMouseDown={(e) => e.stopPropagation()}>
+            <div className="go-modalHeader" style={styles.modalHeader}>
+              <div><div className="go-eyebrow" style={styles.eyebrow}>REPETICIÓN</div><h2 style={{ margin: '6px 0 0' }}>Seleccionar sesión LIVE</h2></div>
+              <button className="go-closeButton" style={styles.closeButton} onClick={() => setSessionPickerOpen(false)}>×</button>
             </div>
-            <p style={styles.muted}>Selecciona la clase exacta a la que pertenece el video.</p>
-            <div style={styles.sessionList}>
-              {pendingSessions.length === 0 ? <div style={styles.empty}>No hay sesiones finalizadas pendientes de repetición.</div> : pendingSessions.map((s) => (
-                <div key={s.session_id} style={{display:'grid',gridTemplateColumns:'1fr 38px',gap:8,alignItems:'stretch'}}>
+            <p className="go-muted" style={styles.muted}>Selecciona la clase exacta a la que pertenece el video.</p>
+            <div className="go-sessionList" style={styles.sessionList}>
+              {pendingSessions.length === 0 ? <div className="go-empty" style={styles.empty}>No hay sesiones finalizadas pendientes de repetición.</div> : pendingSessions.map((s) => (
+                <div key={s.session_id} className="go-inline-grid" style={{display:'grid',gridTemplateColumns:'1fr 38px',gap:8,alignItems:'stretch'}}>
                   <button style={selectedSessionId === s.session_id ? styles.sessionOptionSelected : styles.sessionOption} onClick={() => { setSelectedSessionId(s.session_id); setSessionPickerOpen(false); }}>
                     <strong>{formatSessionDate(s.started_at)}</strong>
-                    <span style={styles.mutedSmall}>Finalizó: {formatSessionDate(s.ended_at)}</span>
+                    <span className="go-mutedSmall" style={styles.mutedSmall}>Finalizó: {formatSessionDate(s.ended_at)}</span>
                   </button>
                   <button
                     type="button"
@@ -1278,27 +1278,27 @@ export default function GestionOperativaPage() {
                 </div>
               ))}
             </div>
-            <div style={styles.modalActions}><button style={styles.buttonSecondary} onClick={() => setSessionPickerOpen(false)}>Cancelar</button></div>
+            <div className="go-modalActions" style={styles.modalActions}><button className="go-buttonSecondary" style={styles.buttonSecondary} onClick={() => setSessionPickerOpen(false)}>Cancelar</button></div>
           </div>
         </div>
       )}
 
       {/* MODAL: ELIMINAR SESIÓN LIVE NO PUBLICADA */}
       {deleteSessionTarget && (
-        <div style={styles.modalBackdrop} onMouseDown={() => !deletingSession && setDeleteSessionTarget(null)}>
+        <div className="go-modalBackdrop" style={styles.modalBackdrop} onMouseDown={() => !deletingSession && setDeleteSessionTarget(null)}>
           <div style={{...styles.modal,maxWidth:500}} onMouseDown={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
+            <div className="go-modalHeader" style={styles.modalHeader}>
               <div><div style={{...styles.eyebrow,color:'#fca5a5'}}>ELIMINAR SESIÓN</div><h2 style={{margin:'6px 0 0'}}>¿Eliminar esta sesión LIVE?</h2></div>
               <button disabled={deletingSession} style={styles.closeButton} onClick={() => setDeleteSessionTarget(null)}>×</button>
             </div>
-            <p style={styles.muted}>Esta opción es para sesiones de prueba o creadas por error que <strong style={{color:'#fff'}}>no serán publicadas</strong>.</p>
+            <p className="go-muted" style={styles.muted}>Esta opción es para sesiones de prueba o creadas por error que <strong style={{color:'#fff'}}>no serán publicadas</strong>.</p>
             <div style={{padding:12,border:'1px solid rgba(248,113,113,.20)',borderRadius:11,background:'rgba(127,29,29,.10)',display:'grid',gap:5}}>
               <strong>{formatSessionDate(deleteSessionTarget.started_at)}</strong>
-              <span style={styles.mutedSmall}>Finalizó: {formatSessionDate(deleteSessionTarget.ended_at)}</span>
+              <span className="go-mutedSmall" style={styles.mutedSmall}>Finalizó: {formatSessionDate(deleteSessionTarget.ended_at)}</span>
             </div>
             <div style={{...styles.fieldHelp,marginTop:10}}>Se eliminarán únicamente los datos vinculados a esta sesión de prueba. Una sesión con repetición publicada está protegida y el servidor rechazará su eliminación.</div>
             {deleteSessionError ? <div style={{marginTop:10,padding:'10px 12px',borderRadius:9,border:'1px solid rgba(248,113,113,.35)',background:'rgba(127,29,29,.16)',color:'#fecaca',fontSize:12,fontWeight:800}}>No se pudo eliminar: {deleteSessionError}</div> : null}
-            <div style={styles.modalActions}>
+            <div className="go-modalActions" style={styles.modalActions}>
               <button disabled={deletingSession} style={styles.buttonSecondary} onClick={() => setDeleteSessionTarget(null)}>Cancelar</button>
               <button disabled={deletingSession} onClick={deleteUnpublishedLiveSession} style={{...styles.button,borderColor:'rgba(248,113,113,.38)',background:'rgba(185,28,28,.88)'}}>{deletingSession?'Eliminando...':'Eliminar sesión'}</button>
             </div>
@@ -1308,29 +1308,29 @@ export default function GestionOperativaPage() {
 
       {/* MODAL: ACCIÓN DE ESTUDIANTE */}
       {studentModal && (
-        <div style={styles.modalBackdrop} onMouseDown={() => setStudentModal(null)}>
-          <div style={styles.modal} onMouseDown={(e) => e.stopPropagation()}>
-            <div style={styles.modalHeader}>
+        <div className="go-modalBackdrop" style={styles.modalBackdrop} onMouseDown={() => setStudentModal(null)}>
+          <div className="go-modal" style={styles.modal} onMouseDown={(e) => e.stopPropagation()}>
+            <div className="go-modalHeader" style={styles.modalHeader}>
               <div>
-                <div style={styles.eyebrow}>CONTROL ACADÉMICO</div>
+                <div className="go-eyebrow" style={styles.eyebrow}>CONTROL ACADÉMICO</div>
                 <h2 style={{ margin: '6px 0 0' }}>{studentModal.kind === 'pause' ? (studentModal.pause ? 'Pausar estudiante' : 'Reactivar estudiante') : counterLabels[studentModal.operation as CounterOperation]}</h2>
               </div>
-              <button style={styles.closeButton} onClick={() => setStudentModal(null)}>×</button>
+              <button className="go-closeButton" style={styles.closeButton} onClick={() => setStudentModal(null)}>×</button>
             </div>
-            <p style={styles.muted}><strong style={{ color: '#fff' }}>{formatPersonName(studentModal.row.full_name)}</strong><br />{studentModal.row.email}</p>
+            <p className="go-muted" style={styles.muted}><strong style={{ color: '#fff' }}>{formatPersonName(studentModal.row.full_name)}</strong><br />{studentModal.row.email}</p>
             {studentModal.kind === 'counter' && (studentModal.operation === 'add_package' || studentModal.operation === 'remove_package') ? (
               <>
-                <div style={styles.fieldLabel}>Cantidad de clases</div>
+                <div className="go-fieldLabel" style={styles.fieldLabel}>Cantidad de clases</div>
                 <div style={{...styles.inputShell,maxWidth:220,marginBottom:12}}>
                   <input type="number" min={1} step={1} value={classAmount} onChange={(e)=>setClassAmount(Math.max(1,Math.floor(Number(e.target.value)||1)))} style={{...styles.inputInside,paddingLeft:14,fontSize:15,fontWeight:850}} />
                 </div>
               </>
             ) : null}
-            <div style={styles.fieldLabel}>Motivo administrativo</div>
+            <div className="go-fieldLabel" style={styles.fieldLabel}>Motivo administrativo</div>
             <textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Escribe el motivo..." style={styles.textarea} />
             <div style={{ ...styles.fieldHelp, marginTop: 7 }}>Escribe un motivo de al menos 3 caracteres.</div>
-            <div style={styles.modalActions}>
-              <button style={styles.buttonSecondary} onClick={() => setStudentModal(null)}>Cancelar</button>
+            <div className="go-modalActions" style={styles.modalActions}>
+              <button className="go-buttonSecondary" style={styles.buttonSecondary} onClick={() => setStudentModal(null)}>Cancelar</button>
               <button disabled={reason.trim().length < 3 || workingId === studentModal.row.user_id} style={{ ...styles.button, opacity: reason.trim().length < 3 ? .55 : 1 }} onClick={submitStudentModal}>Confirmar</button>
             </div>
           </div>
@@ -1339,25 +1339,25 @@ export default function GestionOperativaPage() {
 
       {/* MODAL: CONFIRMAR PUBLICACIÓN */}
       {publishConfirmOpen && (publishType !== 'daily' || selectedSession) && (
-        <div style={styles.modalBackdrop} onMouseDown={() => !publishing && setPublishConfirmOpen(false)}>
-          <div style={styles.modal} onMouseDown={(e) => e.stopPropagation()}>
-            <div style={styles.eyebrow}>CONFIRMAR PUBLICACIÓN</div>
+        <div className="go-modalBackdrop" style={styles.modalBackdrop} onMouseDown={() => !publishing && setPublishConfirmOpen(false)}>
+          <div className="go-modal" style={styles.modal} onMouseDown={(e) => e.stopPropagation()}>
+            <div className="go-eyebrow" style={styles.eyebrow}>CONFIRMAR PUBLICACIÓN</div>
             <h2 style={{ margin: '6px 0 8px' }}>
               {publishType === 'daily' ? 'Publicar repetición diaria' : publishType === 'course' ? 'Publicar curso intensivo' : 'Publicar contenido gratuito'}
             </h2>
 
-            <div style={styles.confirmBox}>
-              <div><span style={styles.mutedSmall}>Tipo</span><br /><strong>{publishType === 'daily' ? 'Clase diaria' : publishType === 'course' ? 'Curso intensivo' : 'Contenido gratuito'}</strong></div>
+            <div className="go-confirmBox" style={styles.confirmBox}>
+              <div><span className="go-mutedSmall" style={styles.mutedSmall}>Tipo</span><br /><strong>{publishType === 'daily' ? 'Clase diaria' : publishType === 'course' ? 'Curso intensivo' : 'Contenido gratuito'}</strong></div>
               {(publishType === 'course' || publishType === 'special') && (
-                <div><span style={styles.mutedSmall}>Nombre</span><br /><strong>{videoTitle.trim()}</strong></div>
+                <div><span className="go-mutedSmall" style={styles.mutedSmall}>Nombre</span><br /><strong>{videoTitle.trim()}</strong></div>
               )}
-              <div><span style={styles.mutedSmall}>Vimeo</span><br /><strong>{vimeoId}</strong></div>
+              <div><span className="go-mutedSmall" style={styles.mutedSmall}>Vimeo</span><br /><strong>{vimeoId}</strong></div>
               {publishType === 'daily' && selectedSession && (
-                <div><span style={styles.mutedSmall}>Sesión LIVE</span><br /><strong>{formatSessionDate(selectedSession.started_at)}</strong><br /><span style={styles.mutedSmall}>hasta {formatSessionDate(selectedSession.ended_at)}</span></div>
+                <div><span className="go-mutedSmall" style={styles.mutedSmall}>Sesión LIVE</span><br /><strong>{formatSessionDate(selectedSession.started_at)}</strong><br /><span className="go-mutedSmall" style={styles.mutedSmall}>hasta {formatSessionDate(selectedSession.ended_at)}</span></div>
               )}
             </div>
 
-            <p style={styles.muted}>
+            <p className="go-muted" style={styles.muted}>
               {publishType === 'daily'
                 ? 'La repetición quedará asociada a esta sesión LIVE y se ejecutará el mecanismo de consumo validado para asistencia y pausas.'
                 : publishType === 'course'
@@ -1365,7 +1365,7 @@ export default function GestionOperativaPage() {
                   : 'Esta publicación será contenido especial gratuito y no descontará clases a ningún estudiante.'}
             </p>
 
-            <div style={styles.modalActions}>
+            <div className="go-modalActions" style={styles.modalActions}>
               <button disabled={publishing} style={styles.buttonSecondary} onClick={() => setPublishConfirmOpen(false)}>Cancelar</button>
               <button disabled={publishing} style={styles.button} onClick={publishVideo}>
                 {publishing ? 'Publicando...' : 'Confirmar publicación'}
