@@ -831,7 +831,7 @@ export default function GestionOperativaPage() {
         <div style={{...styles.sectionTitle,color:'#7dd3fc'}}>TRANSMISIÓN EN VIVO</div>
         <h2 style={{margin:'8px 0',fontSize:23,fontWeight:900}}>Plataforma que ven los estudiantes</h2>
         <p className="go-publishIntro" style={styles.publishIntro}>Selecciona el reproductor LIVE. Vimeo seguirá utilizándose para las grabaciones y repeticiones. Esta selección no inicia ni cambia las salidas de OBS.</p>
-        <div style={{display:'flex',gap:12,flexWrap:'wrap',marginTop:16}}>
+        <div className="go-provider-buttons" style={{display:'flex',gap:12,flexWrap:'wrap',marginTop:16}}>
           {(['cloudflare','vimeo'] as const).map((provider) => (
             <button key={provider} type="button" disabled={providerSaving}
               onClick={() => saveLiveProvider(provider)}
@@ -849,7 +849,7 @@ export default function GestionOperativaPage() {
       <div className="go-inline-grid" style={{maxWidth:1980,margin:'0 auto 18px',display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:14,alignItems:'start'}}>
       {/* CONTENIDO DE LA CLASE DE HOY */}
       <div style={{...styles.todayTopicCard,maxWidth:'none',margin:0,height:'100%'}}>
-        <div style={{...styles.todayTopicHeader,minHeight:72}}>
+        <div className="go-todayTopicHeader" style={{...styles.todayTopicHeader,minHeight:72}}>
           <div className="go-todayTopicHeading" style={styles.todayTopicHeading}>
             <span className="go-todayTopicIcon" style={styles.todayTopicIcon}><Icon name="sparkles" size={31} /></span>
             <div>
@@ -915,7 +915,7 @@ export default function GestionOperativaPage() {
           <p className="go-publishIntro" style={styles.publishIntro}>Selecciona el tipo de video. El portal aplicará automáticamente las reglas correspondientes.</p>
         </div>
 
-        <div style={{...styles.typeTabs,marginTop:14}}>
+        <div className="go-typeTabs" style={{...styles.typeTabs,marginTop:14}}>
           <button type="button" style={publishType === 'daily' ? styles.typeTabActive : styles.typeTab} onClick={() => selectPublishType('daily')}>
             <span className="go-typeIconBlue" style={styles.typeIconBlue}><Icon name="calendar" size={28} /></span>
             <span><strong className="go-typeTitle" style={styles.typeTitle}>Clase diaria</strong><small className="go-tabSub" style={styles.tabSub}>Desde una sesión LIVE</small></span>
@@ -935,7 +935,7 @@ export default function GestionOperativaPage() {
           </button>
         </div>
 
-        <div style={publishType === 'daily' ? styles.replayGrid : styles.publishGrid}>
+        <div className="go-publishGrid" style={publishType === 'daily' ? styles.replayGrid : styles.publishGrid}>
           <div>
             <div className="go-fieldLabel" style={styles.fieldLabel}>ID de Vimeo</div>
             <div className="go-inputShell" style={styles.inputShell}>
@@ -1013,7 +1013,7 @@ export default function GestionOperativaPage() {
 
       {/* FECHA DEL PRÓXIMO CURSO INTENSIVO */}
       <div style={{ ...styles.todayTopicCard, maxWidth:'none', margin:0, gridColumn:'1 / -1', borderColor: 'rgba(245,158,11,.34)', background: 'radial-gradient(circle at 0% 0%,rgba(245,158,11,.12),transparent 34%), linear-gradient(180deg,rgba(24,20,12,.94),rgba(12,16,27,.92))' }}>
-        <div style={{...styles.todayTopicHeader,minHeight:72}}>
+        <div className="go-todayTopicHeader" style={{...styles.todayTopicHeader,minHeight:72}}>
           <div className="go-todayTopicHeading" style={styles.todayTopicHeading}>
             <span style={{ ...styles.todayTopicIcon, color: '#fbbf24', borderColor: 'rgba(245,158,11,.42)', background: 'rgba(245,158,11,.10)' }}><Icon name="calendar" size={31} /></span>
             <div>
@@ -1023,7 +1023,7 @@ export default function GestionOperativaPage() {
             </div>
           </div>
         </div>
-        <div style={{ ...styles.todayTopicGrid, marginTop: 18 }}>
+        <div className="go-todayTopicGrid" style={{ ...styles.todayTopicGrid, marginTop: 18 }}>
           <div>
             <div className="go-fieldLabel" style={styles.fieldLabel}>Fecha de inicio</div>
             <div className="go-inputShell" style={styles.inputShell}>
@@ -1208,7 +1208,7 @@ export default function GestionOperativaPage() {
 
         {message ? <div className="go-notice" style={styles.notice}>{message}</div> : null}
 
-        <div style={{ overflow: 'auto', maxHeight: '620px', scrollbarGutter: 'stable' }}>
+        <div className="go-student-scroll" style={{ overflow: 'auto', maxHeight: '620px', scrollbarGutter: 'stable' }}>
           <table className="go-table" style={styles.table}>
             <thead><tr>
               <th className="go-th" style={styles.th}>Estudiante</th><th className="go-th" style={styles.th}>Estado</th><th className="go-th" style={styles.th}>Saldo</th>
