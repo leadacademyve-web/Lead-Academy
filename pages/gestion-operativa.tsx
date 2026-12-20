@@ -700,7 +700,7 @@ export default function GestionOperativaPage() {
     setChatSimulationBusy(true); setChatSimulationNotice(null);
     const table = kind === 'expression' ? 'live_chat_simulation_expressions' : 'live_chat_simulation_templates';
     const payload = kind === 'expression' ? { expression: value, active: true } : { template: value, active: true };
-    const { error } = await supabase.from(table).insert(payload);
+    const { error } = kind === 'expression' ? await supabase.from('live_chat_simulation_expressions').insert({ expression: value, active: true }) : await supabase.from('live_chat_simulation_templates').insert({ template: value, active: true });
     setChatSimulationBusy(false);
     if (error) return setChatSimulationNotice(error.message);
     if (kind === 'expression') setChatSimExpression(''); else setChatSimTemplate('');
@@ -1116,9 +1116,9 @@ export default function GestionOperativaPage() {
           <div><div style={{...styles.fieldLabel,fontSize:13}}>Frecuencia mínima (seg)</div><div style={styles.inputShell}><input type="number" min={5} value={chatSimMinInterval} onChange={e=>setChatSimMinInterval(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div></div>
           <div><div style={{...styles.fieldLabel,fontSize:13}}>Frecuencia máxima (seg)</div><div style={styles.inputShell}><input type="number" min={5} value={chatSimMaxInterval} onChange={e=>setChatSimMaxInterval(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div></div>
           <div><div style={{...styles.fieldLabel,fontSize:13}}>Máximo por sesión</div><div style={styles.inputShell}><input type="number" min={1} max={1000} value={chatSimMaxMessages} onChange={e=>setChatSimMaxMessages(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div></div>
-          <div><div style={{...styles.fieldLabel,fontSize:13}}>Mensajes ganadores (%)</div><div style={styles.inputShell}><input type="number" min={0} max={100} value={chatSimWinnerPct} onChange={e=>setChatSimWinnerPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12,fontSize:12}}>Ej: 85 = aproximadamente 85% positivos y 15% negativos.</div></div>
-          <div><div style={{...styles.fieldLabel,fontSize:13}}>Pérdida mínima (%)</div><div style={styles.inputShell}><input type="number" max={-1} value={chatSimLossMinPct} onChange={e=>setChatSimLossMinPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12,fontSize:12}}>Ej: -15</div></div>
-          <div><div style={{...styles.fieldLabel,fontSize:13}}>Pérdida máxima (%)</div><div style={styles.inputShell}><input type="number" max={-1} value={chatSimLossMaxPct} onChange={e=>setChatSimLossMaxPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12,fontSize:12}}>Ej: -5. Puede salir “Me sacó con -10%”.</div></div>
+          <div><div style={{...styles.fieldLabel,fontSize:13}}>Mensajes ganadores (%)</div><div style={styles.inputShell}><input type="number" min={0} max={100} value={chatSimWinnerPct} onChange={e=>setChatSimWinnerPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12}}>Ej: 85 = aproximadamente 85% positivos y 15% negativos.</div></div>
+          <div><div style={{...styles.fieldLabel,fontSize:13}}>Pérdida mínima (%)</div><div style={styles.inputShell}><input type="number" max={-1} value={chatSimLossMinPct} onChange={e=>setChatSimLossMinPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12}}>Ej: -15</div></div>
+          <div><div style={{...styles.fieldLabel,fontSize:13}}>Pérdida máxima (%)</div><div style={styles.inputShell}><input type="number" max={-1} value={chatSimLossMaxPct} onChange={e=>setChatSimLossMaxPct(e.target.value)} style={{...styles.inputInside,paddingLeft:16}} /></div><div style={{...styles.fieldHelp,fontSize:12}}>Ej: -5. Puede salir “Me sacó con -10%”.</div></div>
         </div>
         <div style={{display:'flex',gap:10,marginTop:12,flexWrap:'wrap'}}>
           <button type="button" disabled={chatSimulationBusy} onClick={()=>saveChatSimulationSettings()} style={styles.button}>Guardar configuración</button>

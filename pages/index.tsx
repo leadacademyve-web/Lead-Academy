@@ -19,7 +19,7 @@ const plans = [
       "Clases y operaciones en vivo",
       "Repeticiones y chat en vivo",
       "Biblioteca de recursos",
-      "Pago único por 5 días de acceso",
+      "Opción de pago único o suscripción",
     ],
   },
   {
@@ -71,8 +71,8 @@ const portalItems = [
   },
   {
     icon: "📈",
-    title: "ESTRATEGIAS PROBADAS",
-    text: "Métodos profesionales aplicados en el mercado real",
+    title: "ESTRATEGIAS DE INVERSIÓN",
+    text: "Métodos de análisis aplicados al mercado real",
   },
   {
     icon: "📊",
@@ -82,7 +82,7 @@ const portalItems = [
   {
     icon: "🛡️",
     title: "GESTIÓN DE RIESGO",
-    text: "Aprende a proteger tu capital con reglas claras",
+    text: "Aprende a gestionar el riesgo con reglas claras",
   },
   {
     icon: "💬",
@@ -99,22 +99,19 @@ const portalItems = [
 const outcomeItems = [
   {
     icon: "🚀",
-    text: "Serás capaz de duplicar tu cuenta bancaria en tu primer mes de inversiones real o MUCHO MAS !.",
+    text: "Desarrolla estrategias de inversión con disciplina, gestión de capital y control del riesgo.",
   },
   {
     icon: "🎯",
-    text: "Identificar el momento preciso de compra y venta para tomar importantes rentabilidades.",
+    text: "Identificar posibles oportunidades de entrada y salida mediante el análisis técnico.",
   },
-  {
-    icon: "🏦",
-    text: "Abrir tu cuenta bancaria en dólares en EEUU para inversiones en la bolsa, uso personal o de negocios.",
-  },
+  
   {
     icon: "📡",
-    text: "Operaciones en vivo todos los días como acompañamiento para que mires los resultados incluso antes de empezar a operar.",
+    text: "Observar operaciones reales y analizar sus resultados y riesgos.",
   },
-  { icon: "🎯", title: "100%", text: "Enfoque práctico con predicciones de movimientos" },
-  { icon: "NYSE", title: "NYSE", text: "Operamos en la bolsa de New York" },
+  { icon: "🎯", title: "100%", text: "Enfoque práctico en el análisis de movimientos del mercado" },
+  
 ];
 
 const intensiveCheckoutHref = (user: unknown) =>
@@ -1018,7 +1015,7 @@ export default function HomePage() {
 
         .outcomesGrid {
           display: grid;
-          grid-template-columns: repeat(6, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 18px;
           padding-bottom: 54px;
         }
@@ -1040,6 +1037,23 @@ export default function HomePage() {
           font-size: 14px;
         }
 
+        .riskNotice {
+          max-width: 1000px;
+          margin: 0 auto 24px;
+          color: rgba(255,255,255,.82);
+          font-size: 13px;
+          line-height: 1.6;
+          text-align: center;
+        }
+
+        @media (max-width: 1450px) {
+          .hero {
+            grid-template-columns: minmax(0, 1fr) minmax(0, .65fr) minmax(0, .75fr);
+          }
+          .seminarPanel { margin-left: 0; }
+          .heroActions a { white-space: normal; }
+        }
+
         @media (max-width: 1100px) {
           .hero {
             grid-template-columns: 1fr;
@@ -1049,9 +1063,18 @@ export default function HomePage() {
             display: none;
           }
 
-          .seminarPanel {
+          .hero {
             min-height: auto;
+            padding: 40px 24px;
+            background-image: linear-gradient(90deg, rgba(1,7,20,.90), rgba(1,7,20,.65)), url("/trading-hero-final.jpg");
           }
+          .heroCopy, .seminarPanel { grid-column: 1; min-width: 0; }
+          .seminarPanel { min-height: auto; margin-left: 0; }
+          .trustRow { flex-wrap: wrap; gap: 16px; }
+          .legalLinks { flex-wrap: wrap; }
+          .sectionWrap { padding: 0 24px; }
+          .heroActions a { white-space: normal; text-align: center; }
+          h1 { font-size: clamp(32px, 6vw, 52px); overflow-wrap: anywhere; }
 
           .plansGrid,
           .portalGrid,
@@ -1062,6 +1085,15 @@ export default function HomePage() {
           .nav {
             display: none;
           }
+        }
+        @media (max-width: 560px) {
+          .hero { padding: 28px 16px; }
+          .sectionWrap { padding: 0 16px; }
+          .heroActions { align-items: stretch; flex-direction: column; }
+          .planCard { padding: 28px 20px; min-height: auto; }
+          .planTitle, .portalTitle, .outcomesTitle { font-size: 19px; }
+          .seminarDate { font-size: 32px; }
+          .featuredBadge { white-space: nowrap; }
         }
       `}</style>
 
@@ -1191,7 +1223,7 @@ export default function HomePage() {
               className={`planCard ${plan.featured ? "featured" : ""}`}
             >
               {plan.featured && (
-                <div className="featuredBadge">★ MÁS ELEGIDO</div>
+                <div className="featuredBadge">★ 20 DÍAS DE ACCESO</div>
               )}
               <div className="planDays">{plan.days}</div>
               <div className="planSub">HÁBILES DE MERCADO</div>
@@ -1220,7 +1252,7 @@ export default function HomePage() {
         </div>
 
         <div className="trustRow">
-          <span>ϟ Acceso inmediato</span>
+          <span>ϟ Acceso según el plan contratado</span>
           <span>▱ Pago seguro</span>
           <span>◉ Pago unico o suscripción</span>
         </div>
@@ -1244,7 +1276,7 @@ export default function HomePage() {
 
       <section id="resultados" className="sectionWrap">
         <h2 className="outcomesTitle">
-          ¿QUÉ SERÁS CAPAZ DE HACER DESPUÉS DEL SEMINARIO?
+          ¿QUÉ APRENDERÁS EN EL SEMINARIO?
         </h2>
         <div className="outcomesGrid">
           {outcomeItems.map((item, index) => (
@@ -1259,6 +1291,15 @@ export default function HomePage() {
         </div>
       </section>
 
+      <div className="sectionWrap">
+        <p className="riskNotice">
+          Las opciones financieras implican un alto riesgo y pueden ocasionar
+          la pérdida total del capital invertido o, según la estrategia, pérdidas
+          superiores. Los resultados pasados no garantizan resultados futuros.
+          No se garantiza ninguna rentabilidad. La información sobre operaciones
+          no sustituye una evaluación independiente de su situación financiera.
+        </p>
+      </div>
       <div className="support">
         Soporte: Escríbenos a Lead@leadacademy.com.ve · WhatsApp: +1 786 620
         4377
