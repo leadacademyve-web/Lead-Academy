@@ -367,3 +367,38 @@ button, input { font: inherit; }
   }
 }
 
+
+/* Mobile header */
+@media (max-width: 600px) {
+  header.topbar {
+    padding: 10px 12px !important;
+    gap: 8px !important;
+  }
+
+  header.topbar .brand {
+    gap: 10px !important;
+    width: 100%;
+  }
+
+  header.topbar .brand img {
+    width: 60px !important;
+    height: auto !important;
+    flex-shrink: 0;
+  }
+
+  header.topbar .brand > div > div:first-child {
+    font-size: 16px !important;
+  }
+
+  header.topbar .brand > div > div:last-child {
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+  }
+
+  header.topbar .topnav {
+    font-size: 13px !important;
+    justify-content: center;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+}
