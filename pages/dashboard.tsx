@@ -83,41 +83,31 @@ function formatDate(value?: string | null) {
   return d.toLocaleString('en-US');
 }
 
-// Fecha de referencia para la pantalla de espera: lunes a viernes, 9:00 AM de Nueva York.
-// Se usa solo si no existe una fecha futura configurada para la clase.
-function nextWeekdayClassNY() {
-  const now = new Date();
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York', year: 'numeric', month: 'numeric',
-    day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23'
-  }).formatToParts(now);
-  const part = (type: string) => parts.find((p) => p.type === type)?.value || '';
-  const year = Number(part('year')), month = Number(part('month')), day = Number(part('day'));
-  const hour = Number(part('hour')), minute = Number(part('minute'));
-  const base = new Date(Date.UTC(year, month - 1, day, 12));
-  const dayOfWeek = base.getUTCDay();
-  let offset = 0;
-  if (dayOfWeek === 0 || dayOfWeek === 6 || hour > 9 || (hour === 9 && minute > 0)) offset = 1;
-  while (true) {
-    const candidate = new Date(base.getTime() + offset * 86400000);
-    if (candidate.getUTCDay() !== 0 && candidate.getUTCDay() !== 6) {
-      return {
-        date: new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(candidate),
-        time: '9:00 AM · Nueva York'
-      };
-    }
-    offset++;
-  }
+// Calendario regular NYSE/Nasdaq; cierres extraordinarios mediante configuración.
+function nyDay(d = new Date()) { return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(d); }
+function dayKey(d: Date) { return d.toISOString().slice(0,10); }
+function shiftDay(d: Date,n: number) { return new Date(d.getTime()+n*86400000); }
+function marketHoliday(d: Date) {
+  const y=d.getUTCFullYear(); const key=dayKey(d);
+  const fixed=(m:number,n:number)=>new Date(Date.UTC(y,m-1,n,12));
+  const observed=(m:number,n:number)=>{const x=fixed(m,n);return dayKey(shiftDay(x,x.getUTCDay()===6?-1:x.getUTCDay()===0?1:0));};
+  const nth=(m:number,w:number,n:number)=>{const x=fixed(m,1);return dayKey(shiftDay(x,(w-x.getUTCDay()+7)%7+7*(n-1)));};
+  const may=fixed(5,31);
+  const A=y%19,B=Math.floor(y/100),C=y%100,D=Math.floor(B/4),E=B%4,F=Math.floor((B+8)/25),G=Math.floor((B-F+1)/3),H=(19*A+B-D-G+15)%30,I=Math.floor(C/4),K=C%4,L=(32+2*E+2*I-H-K)%7,M=Math.floor((A+11*H+22*L)/451),N=H+L-7*M+114;
+  const easter=fixed(Math.floor(N/31),N%31+1);
+  const jan=fixed(1,1);
+  return [dayKey(shiftDay(jan,jan.getUTCDay()===0?1:0)),nth(1,1,3),nth(2,1,3),dayKey(shiftDay(easter,-2)),dayKey(shiftDay(may,-((may.getUTCDay()+6)%7))),observed(6,19),observed(7,4),nth(9,1,1),nth(11,4,4),observed(12,25)].includes(key);
 }
-
-function scheduledLiveDisplay(publishedAt?: string | null) {
-  if (!publishedAt) return nextWeekdayClassNY();
-  const date = new Date(publishedAt);
-  if (Number.isNaN(date.getTime())) return nextWeekdayClassNY();
-  return {
-    date: new Intl.DateTimeFormat('es-ES', { timeZone: 'America/New_York', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date),
-    time: new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: true }).format(date) + ' · Nueva York'
-  };
+function calendarDisplay(finished:string[],cancelled:string[],course:string) {
+  const today=nyDay(); const base=new Date(today+'T12:00:00Z');
+  const courseStart=/^\d{4}-\d{2}-\d{2}/.test(course)?new Date(course.slice(0,10)+'T12:00:00Z'):null;
+  const courseDays=courseStart&&Number.isFinite(+courseStart)?[dayKey(courseStart),dayKey(shiftDay(courseStart,1))]:[];
+  const format=(key:string)=>new Intl.DateTimeFormat('es-ES',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date(key+'T12:00:00Z'));
+  let d=base; while(d.getUTCDay()===0||d.getUTCDay()===6||marketHoliday(d)||cancelled.includes(dayKey(d))||finished.includes(dayKey(d))||courseDays.includes(dayKey(d))) d=shiftDay(d,1);
+  const key=dayKey(d); const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'}).format(new Date()));
+  const thanksgiving=new Date(Date.UTC(d.getUTCFullYear(),10,1,12)); const friday=shiftDay(thanksgiving,(4-thanksgiving.getUTCDay()+7)%7+22);
+  const early=key===dayKey(friday)||key.endsWith('-12-24')||key.endsWith('-07-03');
+  return {date:format(key),time:'9:00 AM · Nueva York',pending:key===today&&hour>=9,early,course:courseDays.filter(k=>k>=today&&!finished.includes(k)).map(format).join(' / ')};
 }
 
 function formatNextClassDateNY(value?: string | null) {
@@ -724,6 +714,9 @@ export default function DashboardPage() {
   const [chatZoomImageUrl, setChatZoomImageUrl] = useState<string | null>(null);
   const [activeLibraryVideo, setActiveLibraryVideo] = useState<LibraryItem | null>(null);
   const [nowText, setNowText] = useState('');
+  const [calendarData,setCalendarData]=useState<{finished:string[];cancelled:string[];course:string}|null>(null);
+  useEffect(()=>{if(!userEmail)return;let alive=true;const refresh=async()=>{const {data,error}=await supabase.rpc('student_calendar_status');if(alive&&!error&&data)setCalendarData(data);};void refresh();const timer=window.setInterval(refresh,5000);return()=>{alive=false;window.clearInterval(timer);};},[userEmail]);
+
   const [nyDateText, setNyDateText] = useState('');
   const [todayClassTopic, setTodayClassTopic] = useState('Tema pendiente de publicación');
   const [profileForm, setProfileForm] = useState({ fullName: '', phone: '', email: '' });
@@ -2615,7 +2608,7 @@ return normalized;
   const cloudflareWaiting = Boolean(selectedVideo?.is_live) &&
     isCloudflarePlayerUrl(selectedVideo.video_url) &&
     !activeLiveSession && !liveSessionLoading && !liveAccessBlocked;
-  const scheduledLive = scheduledLiveDisplay(nextScheduledClass?.published_at);
+  const scheduledLive = calendarData ? calendarDisplay(calendarData.finished,calendarData.cancelled,calendarData.course) : {date:'Verificando calendario',time:'',pending:false,early:false,course:''};
   const waitingScreen = (
     <div style={{
       position: 'relative', width: '100%', height: '100%', overflow: 'hidden',
@@ -2626,13 +2619,15 @@ return normalized;
     }}>
       <div style={{ padding: '20px 28px', maxWidth: '90%', textShadow: '0 2px 12px rgba(0,0,0,.9)' }}>
         <div style={{ fontSize: 'clamp(12px, 1.1vw, 17px)', fontWeight: 700, letterSpacing: '0.14em', marginBottom: 15 }}>
-          PRÓXIMA CLASE EN VIVO
+          {scheduledLive.pending ? 'CLASE DE HOY PENDIENTE DE INICIAR' : 'PRÓXIMA CLASE EN VIVO'}
         </div>
         <h2 style={{ fontSize: 'clamp(26px, 3.6vw, 56px)', fontWeight: 600, margin: '0 0 12px', lineHeight: 1.15, textTransform: 'none' }}>
           {scheduledLive.date.charAt(0).toUpperCase() + scheduledLive.date.slice(1)}
         </h2>
         <div style={{ fontSize: 'clamp(17px, 1.7vw, 26px)', fontWeight: 600 }}>
           {scheduledLive.time}
+          {scheduledLive.early && <div style={{fontSize:14}}>Mercado con cierre anticipado · 1:00 PM NY</div>}
+          {scheduledLive.course && <div style={{marginTop:18,fontSize:16,color:'#fbbf24'}}>PRÓXIMO CURSO INTENSIVO<br/>{scheduledLive.course}<br/><small>Horario por confirmar con el instructor</small></div>}
         </div>
         <p style={{ fontSize: 'clamp(12px, 1vw, 16px)', opacity: .86, marginTop: 20 }}>
           La transmisión comenzará próximamente
@@ -2956,18 +2951,8 @@ return normalized;
                       <h2 style={{ marginTop: 0, marginBottom: 12, fontSize: 42 }}>Verificando clase en vivo...</h2>
                     </div>
                   </div>
-                ) : liveSessionUnavailable && isCloudflarePlayerUrl(selectedVideo?.video_url || '') ? (
-                  waitingScreen
                 ) : liveSessionUnavailable ? (
-                  <div style={{ display: 'grid', placeItems: 'center', height: '100%', padding: 24, textAlign: 'center' }}>
-                    <div style={{ maxWidth: 720 }}>
-                      <div className="eyebrow" style={{ marginBottom: 12 }}>Clase en vivo</div>
-                      <h2 style={{ marginTop: 0, marginBottom: 12, fontSize: 42 }}>No hay una clase en vivo activa</h2>
-                      <p className="helper" style={{ fontSize: 18, lineHeight: 1.6, margin: '0 auto 18px' }}>
-                        Cuando la clase sea iniciada, la confirmación de asistencia aparecerá aquí automáticamente.
-                      </p>
-                    </div>
-                  </div>
+                  waitingScreen
                 ) : liveAttendanceLoading && selectedVideo?.is_live && !isChatAdmin && activeLiveSession ? (
                   <div style={{ display: 'grid', placeItems: 'center', height: '100%', padding: 24, textAlign: 'center' }}>
                     <div style={{ maxWidth: 720 }}>
