@@ -624,6 +624,38 @@ async function loadCompletePersonalJournal(userId:string,ascending=false,isCurre
   return isCurrent()?rows:null;
 }
 
+// REAL OFICIAL uses its existing shared real-trade scope, never student rows.
+async function loadCompleteOfficialJournal(isCurrent:()=>boolean=()=>true):Promise<LiveTrade[]|null>{
+  const pageSize=500;
+  const rows:LiveTrade[]=[];
+  const seen=new Set<string>();
+  let offset=0;
+  let expectedTotal:number|null=null;
+  while(isCurrent()){
+    const {data,error,count}=await supabase.from('live_trade_journal')
+      .select('id,ticker,option_type,strategy,result_pct,created_at,live_session_id,trade_source',offset===0?{count:'exact'}:undefined)
+      .eq('trade_source','REAL')
+      .order('created_at',{ascending:false})
+      .order('id',{ascending:false})
+      .range(offset,offset+pageSize-1);
+    if(!isCurrent())return null;
+    if(error)throw error;
+    const page=(data||[]) as LiveTrade[];
+    if(offset===0&&typeof count==='number')expectedTotal=count;
+    if(page.length===0){
+      if(expectedTotal!==null&&offset<expectedTotal)throw new Error('El historial cambió durante la carga. Vuelve a abrir la bitácora.');
+      break;
+    }
+    for(const trade of page){
+      if(seen.has(trade.id))throw new Error('El historial cambió durante la carga. Vuelve a abrir la bitácora.');
+      seen.add(trade.id);rows.push(trade);
+    }
+    offset+=page.length;
+    if(expectedTotal!==null&&offset>=expectedTotal)break;
+  }
+  return isCurrent()?rows:null;
+}
+
 const DEFAULT_TRADE_STRATEGIES: TradeStrategy[] = ['Apertura Alcista', 'Apertura Bajista', 'Ruptura Alcista', 'Ruptura Bajista'];
 
 function formatPortalNumber(value: number, decimals = 0) {
@@ -844,16 +876,16 @@ function JournalHistorySwitch({calendar,onChange}:{calendar:boolean;onChange:(ca
   </div>;
 }
 
-function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,strategyName,selectedSlot,showTradeForm,loading,top,right,onResize,onResizeKey,onMaximize,onList,onProjected,onDelete}:{
-  monthIndex:number;onMonthChange:(value:number)=>void;now:number;trades:LiveTrade[];projected:ProjectedTrade[];
+function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,showProjections,canDelete,strategyName,selectedSlot,showTradeForm,loading,top,right,onResize,onResizeKey,onMaximize,onList,onProjected,onDelete}:{
+  monthIndex:number;onMonthChange:(value:number)=>void;now:number;trades:LiveTrade[];projected:ProjectedTrade[];showProjections:boolean;canDelete:boolean;
   strategyName:string;selectedSlot:number|null;showTradeForm:boolean;loading:boolean;top:number;right:number;
-  onResize:(e:any)=>void;onResizeKey:(e:any)=>void;onMaximize:()=>void;onList:()=>void;onProjected:(trade:ProjectedTrade)=>void;onDelete:(id:string)=>void;
+  onResize:(e:any)=>void;onResizeKey:(e:any)=>void;onMaximize:()=>void;onList:()=>void;onProjected?:(trade:ProjectedTrade)=>void;onDelete:(id:string)=>void;
 }){
   const [detailId,setDetailId]=useState<string|null>(null);
   const detail=detailId?trades.find(t=>t.id===detailId):null;
   const detailNumber=detail?trades.length-trades.findIndex(t=>t.id===detail.id):0;
   const {first,weekCount,cells}=useMemo(()=>journalMonthCells(monthIndex),[monthIndex]);
-  const byDay=useMemo(()=>journalCalendarEntries(trades,projected),[trades,projected]);
+  const byDay=useMemo(()=>journalCalendarEntries(trades,showProjections?projected:[]),[trades,projected,showProjections]);
   const today=journalNYDateKey(now);
   const monthTitle=new Intl.DateTimeFormat('es-ES',{timeZone:'UTC',month:'long',year:'numeric'}).format(first);
   // The market calendar only restricts projections. Historical rows are always
@@ -869,7 +901,7 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
   return <div aria-label="Calendario mensual de trades" style={{position:'absolute',top:`clamp(0px, ${Math.max(0,top)}px, max(0px, calc(100% - 360px)))`,left:0,right,bottom:0,zIndex:5,border:'1px solid #284465',borderRadius:14,background:'#061729',boxShadow:'0 -8px 26px rgba(0,0,0,.25)',display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden'}}>
     <div role="separator" aria-orientation="horizontal" aria-label="Arrastra para ampliar o reducir el calendario" tabIndex={0} onPointerDown={onResize} onKeyDown={onResizeKey} onDoubleClick={onMaximize} title="Arrastra hacia arriba o abajo · doble clic para ampliar" style={{height:12,flex:'0 0 12px',cursor:'ns-resize',touchAction:'none',display:'grid',placeItems:'center',userSelect:'none'}}><div style={{width:76,height:4,borderRadius:999,background:'rgba(96,165,250,.60)'}}/></div>
     <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6,padding:'4px 12px 9px',flexShrink:0}}>
-      <div style={{display:'flex',alignItems:'baseline',flexWrap:'wrap',gap:8}}><b style={{fontSize:14}}>TRADES RECIENTES</b><span style={{color:'#94a3b8',fontSize:11}}>{loading?'Cargando…':`${formatPortalNumber(realCount)} reales · ${formatPortalNumber(projectedCount)} proyectados${projected.length>1000?' · Límite de 1,000 proyecciones':''}`}</span></div>
+      <div style={{display:'flex',alignItems:'baseline',flexWrap:'wrap',gap:8}}><b style={{fontSize:14}}>TRADES RECIENTES</b><span style={{color:'#94a3b8',fontSize:11}}>{loading?'Cargando…':`${formatPortalNumber(realCount)} reales${showProjections?` · ${formatPortalNumber(projectedCount)} proyectados${projected.length>1000?' · Límite de 1,000 proyecciones':''}`:''}`}</span></div>
       <div style={{display:'flex',alignItems:'center',gap:7,flexWrap:'wrap'}}>
         <button type="button" style={navStyle} onClick={onMaximize} title="Ampliar calendario al máximo">Ampliar</button>
         <JournalHistorySwitch calendar={true} onChange={calendar=>{if(!calendar)onList();}}/>
@@ -883,7 +915,7 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
         <button type="button" onClick={()=>onMonthChange(journalMonthIndex(now))} style={navStyle}>Hoy</button>
       </div>
       <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:10,fontSize:11,color:'#b8cbe0'}}>
-        <span><b style={{color:'#4ade80'}}>●</b> Real exitoso</span><span><b style={{color:'#f87171'}}>●</b> Real no exitoso</span><span><b style={{color:'#60a5fa'}}>●</b> Proyectado</span><span style={{opacity:.7}}>Hora NY</span>
+        <span><b style={{color:'#4ade80'}}>●</b> Real exitoso</span><span><b style={{color:'#f87171'}}>●</b> Real no exitoso</span>{showProjections&&<span><b style={{color:'#60a5fa'}}>●</b> Proyectado</span>}<span style={{opacity:.7}}>Hora NY</span>
       </div>
     </div>
     <div style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',margin:'0 8px',border:'1px solid #284465',borderBottom:0,borderRadius:'8px 8px 0 0',overflow:'hidden',flexShrink:0}}>
@@ -912,7 +944,7 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
               const line=entry.kind==='projected'?`${formatPortalMoney(entry.trade.investment)} → ${formatPortalMoney(entry.trade.balance)}`:strategy;
               const accent=isProjected?'#60a5fa':statusColor(result);
               const title=`Trade #${entry.number} · ${date} · ${ticker} ${type} · ${strategy} · ${tradePct(result)} · ${status}`+(isProjected?' · '+line:'');
-              return <button key={entry.key} type="button" title={title} aria-label={title} aria-pressed={isProjected?selected:undefined} onClick={()=>{if(entry.kind==='projected'){setDetailId(null);onProjected(entry.trade);}else setDetailId(entry.trade.id);}} style={{fontFamily:'inherit',width:'100%',textAlign:'left',border:`1px solid ${selected?'#60a5fa':isProjected?'#294b72':'transparent'}`,borderLeft:`3px solid ${accent}`,borderRadius:5,background:selected?'#214d79':isProjected?'#122b45':result>0?'#0d302d':result<0?'#35232d':'#182a3b',color:'#e2e8f0',boxShadow:selected?'inset 0 0 0 1px #60a5fa':'none',padding:'3px 4px',fontSize:10,lineHeight:1.13,display:'grid',gap:2,cursor:'pointer',flexShrink:0,boxSizing:'border-box',minWidth:0}}>
+              return <button key={entry.key} type="button" title={title} aria-label={title} aria-pressed={isProjected?selected:undefined} onClick={()=>{if(entry.kind==='projected'){setDetailId(null);if(showProjections)onProjected?.(entry.trade);}else setDetailId(entry.trade.id);}} style={{fontFamily:'inherit',width:'100%',textAlign:'left',border:`1px solid ${selected?'#60a5fa':isProjected?'#294b72':'transparent'}`,borderLeft:`3px solid ${accent}`,borderRadius:5,background:selected?'#214d79':isProjected?'#122b45':result>0?'#0d302d':result<0?'#35232d':'#182a3b',color:'#e2e8f0',boxShadow:selected?'inset 0 0 0 1px #60a5fa':'none',padding:'3px 4px',fontSize:10,lineHeight:1.13,display:'grid',gap:2,cursor:'pointer',flexShrink:0,boxSizing:'border-box',minWidth:0}}>
                 <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:3,minWidth:0}}><span style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>#{formatPortalNumber(entry.number)} · {journalNYTimeFormat.format(new Date(entry.at))}</span><b style={{fontSize:11,color:statusColor(result),flexShrink:0,whiteSpace:'nowrap'}}>{tradePct(result)}</b></div>
                 <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:3,minWidth:0}}><b style={{fontSize:11,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{ticker} <span style={{color:type==='CALL'?'#4ade80':'#f87171'}}>{type}</span></b><span style={{fontSize:9,fontWeight:800,color:isProjected?'#93c5fd':statusColor(result),whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{status}</span></div>
                 <div style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',fontSize:10,color:isProjected?'#c7dcf5':'#a9bfce'}}>{line}</div>
@@ -933,8 +965,8 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
           <div>Estado: <b style={{color:statusColor(Number(detail.result_pct))}}>{realStatus(Number(detail.result_pct))}</b></div>
           {detail.balance_after_trade!=null&&Number.isFinite(Number(detail.balance_after_trade))&&<div>Saldo después del trade: <b>{formatPortalMoney(Number(detail.balance_after_trade))}</b></div>}
         </div>
-        <div style={{display:'flex',justifyContent:'space-between',gap:10,marginTop:20}}>
-          <button type="button" className="btn btn-secondary" style={{color:'#f87171'}} onClick={()=>{setDetailId(null);onDelete(detail.id);}}>Eliminar trade</button>
+        <div style={{display:'flex',justifyContent:canDelete?'space-between':'flex-end',gap:10,marginTop:20}}>
+          {canDelete&&<button type="button" className="btn btn-secondary" style={{color:'#f87171'}} onClick={()=>{if(!canDelete)return;setDetailId(null);onDelete(detail.id);}}>Eliminar trade</button>}
           <button type="button" className="btn btn-secondary" onClick={()=>setDetailId(null)}>Cerrar</button>
         </div>
       </div>
@@ -1142,8 +1174,17 @@ export default function DashboardPage() {
   const [journalHistoryCalendar,setJournalHistoryCalendar]=useState(false);
   const [journalCalendarMonth,setJournalCalendarMonth]=useState(()=>journalMonthIndex(Date.now()));
   const [journalCalendarTop,setJournalCalendarTop]=useState(0);
+  const [officialHistoryCalendar,setOfficialHistoryCalendar]=useState(false);
+  const [officialCalendarMonth,setOfficialCalendarMonth]=useState(()=>journalMonthIndex(Date.now()));
+  const [officialCalendarTop,setOfficialCalendarTop]=useState(0);
   const journalCalendarHostRef=useRef<HTMLDivElement|null>(null);
-  const journalCalendarActive=personalTradeJournal&&journalHistoryCalendar;
+  const journalCalendarAvailable=personalTradeJournal||tradeJournalMode==='REAL';
+  const journalCalendarActive=journalCalendarAvailable&&(personalTradeJournal?journalHistoryCalendar:officialHistoryCalendar);
+  const currentCalendarMonth=personalTradeJournal?journalCalendarMonth:officialCalendarMonth;
+  const setCurrentCalendarMonth=personalTradeJournal?setJournalCalendarMonth:setOfficialCalendarMonth;
+  const currentCalendarTop=personalTradeJournal?journalCalendarTop:officialCalendarTop;
+  const setCurrentCalendarTop=personalTradeJournal?setJournalCalendarTop:setOfficialCalendarTop;
+  const setCurrentHistoryCalendar=personalTradeJournal?setJournalHistoryCalendar:setOfficialHistoryCalendar;
 
   const [portalConfirm, setPortalConfirm] = useState<null | { type: 'deleteTrade'; tradeId: string } | { type: 'clearChat' }>(null);
   const [portalConfirmWorking, setPortalConfirmWorking] = useState(false);
@@ -1284,12 +1325,9 @@ useEffect(()=>{
       if(mode==='EDUCATIONAL'){
         setLiveTrades([]);journalLoadedScope.current='educational';return;
       }
-      const {data,error}=await supabase.from('live_trade_journal')
-        .select('id,ticker,option_type,strategy,result_pct,created_at,live_session_id,trade_source')
-        .eq('trade_source',mode).order('created_at',{ascending:false});
-      if(!isCurrent())return;
-      if(error)throw error;
-      setLiveTrades((data||[]) as LiveTrade[]);journalLoadedScope.current='official';
+      const rows=await loadCompleteOfficialJournal(isCurrent);
+      if(!isCurrent()||rows===null)return;
+      setLiveTrades(rows);journalLoadedScope.current='official';
     }catch(error:any){
       if(isCurrent())setTradeJournalError((usePersonal?'No se pudo cargar la bitácora personal completa. Vuelve a abrirla. ':'No se pudo cargar la bitácora por modo. ')+(error?.message||''));
     }finally{
@@ -1568,6 +1606,7 @@ useEffect(()=>{
   }, [capitalSimulation.rows]);
 
   function openProjectedJournalTrade(r:ProjectedTrade){
+    if(!personalTradeJournal)return;
     setSelectedSlot(r.at);
     setTradeForm(v=>({...v,ticker:'',optionType:r.type,resultPct:''}));
     setTradeClosingBalance('');
@@ -1585,7 +1624,7 @@ useEffect(()=>{
     const startTop=Math.max(0,panel.getBoundingClientRect().top-host.getBoundingClientRect().top);
     const onMove=(event:PointerEvent)=>{
       const maxTop=Math.max(0,host.clientHeight-360);
-      setJournalCalendarTop(Math.max(0,Math.min(maxTop,startTop+event.clientY-startY)));
+      setCurrentCalendarTop(Math.max(0,Math.min(maxTop,startTop+event.clientY-startY)));
     };
     const onEnd=()=>{
       handle.removeEventListener('pointermove',onMove);
@@ -1603,7 +1642,7 @@ useEffect(()=>{
     if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
     e.preventDefault();
     const maxTop=Math.max(0,(journalCalendarHostRef.current?.clientHeight||0)-360);
-    setJournalCalendarTop(current=>e.key==='Home'?0:e.key==='End'?maxTop:Math.max(0,Math.min(maxTop,current+(e.key==='ArrowUp'?-36:36))));
+    setCurrentCalendarTop(current=>e.key==='Home'?0:e.key==='End'?maxTop:Math.max(0,Math.min(maxTop,current+(e.key==='ArrowUp'?-36:36))));
   }
 
   function beginStrategyPanelResize(e: any) {
@@ -3113,7 +3152,7 @@ return normalized;
                         </div>
                         <div onPointerDown={beginStrategyPanelResize} title="Arrastra para cambiar el tamaño de las tablas" style={{height:12,flex:'0 0 12px',cursor:'ns-resize',touchAction:'none',display:'grid',placeItems:'center',userSelect:'none'}}><div style={{width:76,height:4,borderRadius:999,background:'rgba(96,165,250,.48)'}}/></div>
                         {!journalCalendarActive&&<div className="mobile-wide-table mj-history mj-trades" style={{ border:'1px solid rgba(96,165,250,.15)', borderRadius:14, overflow:'hidden', background:'rgba(3,16,32,.72)', flex:1, minHeight:130, display:'flex', flexDirection:'column' }}>
-                          <div style={{ padding:'12px 14px', fontWeight:950, fontSize:15, display:'flex', justifyContent:'space-between', gap:10 }}><span>TRADES RECIENTES</span>{personalTradeJournal?<div style={{display:'flex',alignItems:'center',justifyContent:'flex-end',flexWrap:'wrap',gap:9}}><span style={{fontSize:13,opacity:.7,fontWeight:750}}>{liveTrades.length} trades · desplaza para ver más</span><JournalHistorySwitch calendar={false} onChange={calendar=>{if(calendar){setJournalCalendarTop(0);setJournalHistoryCalendar(true);}}}/></div>:<span style={{fontSize:13,opacity:.7,fontWeight:750}}>{liveTrades.length} trades · desplaza para ver más</span>}</div>
+                          <div style={{ padding:'12px 14px', fontWeight:950, fontSize:15, display:'flex', justifyContent:'space-between', gap:10 }}><span>TRADES RECIENTES</span>{journalCalendarAvailable?<div style={{display:'flex',alignItems:'center',justifyContent:'flex-end',flexWrap:'wrap',gap:9}}><span style={{fontSize:13,opacity:.7,fontWeight:750}}>{liveTrades.length} trades · desplaza para ver más</span><JournalHistorySwitch calendar={false} onChange={calendar=>{if(calendar){setCurrentCalendarTop(0);setCurrentHistoryCalendar(true);}}}/></div>:<span style={{fontSize:13,opacity:.7,fontWeight:750}}>{liveTrades.length} trades · desplaza para ver más</span>}</div>
                           <div style={{ display:'grid', gridTemplateColumns:'.32fr 1.45fr .55fr .6fr 1.2fr .65fr .75fr 32px', gap:8, padding:'10px 14px', fontSize:14, opacity:.78, fontWeight:850, background:'rgba(7,23,42,.96)' }}><span>#</span><span>Fecha / Hora</span><span>Ticker</span><span>Tipo</span><span>Estrategia</span><span>Resultado</span><span>Estado</span><span></span></div>
                           <div style={{flex:1,minHeight:0,overflowY:'auto',scrollbarGutter:'stable'}}>
                           {personalTradeJournal&&projectedRows.length>0&&<div style={{background:'#10243a'}}><div style={{padding:'8px 14px',fontSize:12,fontWeight:850,color:'#93c5fd'}}>TRADES PROYECTADOS · {projectedRows.length} · no forman parte de las estadísticas{projectedRows.length>1000?' · Primeros 1,000 trades futuros visibles.':''}</div>{projectedRows.slice(0,1000).map((r,i)=>({r,number:liveTrades.length+i+1})).reverse().map(({r,number})=>{const selected=showTradeForm&&selectedSlot===r.at;return <button key={r.at} type="button" aria-pressed={selected} onClick={()=>openProjectedJournalTrade(r)} style={{display:'grid',gridTemplateColumns:'.32fr 1.45fr .55fr .6fr 1.2fr .65fr .75fr 32px',gap:8,alignItems:'center',width:'100%',boxSizing:'border-box',textAlign:'left',padding:'11px 14px',fontFamily:'inherit',fontSize:16,lineHeight:'inherit',background:selected?'#214d79':'transparent',color:'#e2e8f0',border:0,borderTop:'1px solid rgba(148,163,184,.10)',boxShadow:selected?'inset 0 0 0 2px #60a5fa':'none',cursor:'pointer'}}><span>{formatPortalNumber(number)}</span><span>{new Date(r.at).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})} NY</span><b>SIM</b><b style={{color:r.type==='CALL'?'#4ade80':'#f87171'}}>{r.type}</b><span>{formatPortalMoney(r.investment)} → {formatPortalMoney(r.balance)}</span><b style={{color:r.result>0?'#4ade80':'#f87171'}}>{tradePct(r.result)}</b><span style={{color:'#93c5fd'}}>{selected?'EDITANDO':'PROYECTADO'}</span><span>{selected?'✓':'↗'}</span></button>})}</div>}{tradeJournalLoading ? <div style={{padding:18,opacity:.7}}>Cargando bitácora...</div> : liveTrades.length ? liveTrades.map((trade, tradeIndex) => <div key={trade.id} style={{ display:'grid', gridTemplateColumns:'.32fr 1.45fr .55fr .6fr 1.2fr .65fr .75fr 32px', gap:8, alignItems:'center', padding:'11px 14px', borderTop:'1px solid rgba(148,163,184,.10)', fontSize:16 }}><span>{formatPortalNumber(liveTrades.length - tradeIndex)}</span><span>{new Date(trade.created_at).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})} NY</span><b>{trade.ticker}</b><b style={{color:trade.option_type==='CALL'?'#4ade80':'#f87171'}}>{trade.option_type}</b><span>{trade.strategy}</span><b style={{color:Number(trade.result_pct)>0?'#4ade80':'#f87171'}}>{tradePct(Number(trade.result_pct))}</b><span>{Number(trade.result_pct)>0?'🟢 Exitoso':Number(trade.result_pct)<0?'🔴 No exitoso':'Neutral'}</span>{(personalTradeJournal || (isChatAdmin && tradeJournalMode==='REAL'))?<button onClick={()=>deleteTradeJournalEntry(trade.id)} title="Eliminar" style={{background:'transparent',border:0,color:'#94a3b8',cursor:'pointer'}}>×</button>:<span/>}</div>) : <div style={{padding:18,opacity:.7}}>Aún no hay trades registrados.</div>}
@@ -3150,7 +3189,7 @@ return normalized;
                       </div>
                       </div> : null}
                     </div>
-                    {journalCalendarActive&&<MonthlyTradeCalendar key={JSON.stringify([userEmail,planStrategy])} monthIndex={journalCalendarMonth} onMonthChange={setJournalCalendarMonth} now={raceNow} trades={liveTrades} projected={projectedRows} strategyName={selectedPlanStrategyName||'Estrategia seleccionada'} selectedSlot={selectedSlot} showTradeForm={showTradeForm} loading={tradeJournalLoading} top={journalCalendarTop} right={showTradeForm?362:0} onResize={beginJournalCalendarResize} onResizeKey={journalCalendarResizeKey} onMaximize={()=>setJournalCalendarTop(0)} onList={()=>setJournalHistoryCalendar(false)} onProjected={openProjectedJournalTrade} onDelete={deleteTradeJournalEntry}/>}
+                    {journalCalendarActive&&<MonthlyTradeCalendar key={JSON.stringify([userEmail,personalTradeJournal?'personal':'official',personalTradeJournal?planStrategy:''])} monthIndex={currentCalendarMonth} onMonthChange={setCurrentCalendarMonth} now={raceNow} trades={liveTrades} projected={personalTradeJournal?projectedRows:[]} showProjections={personalTradeJournal} canDelete={personalTradeJournal||(isChatAdmin&&tradeJournalMode==='REAL')} strategyName={personalTradeJournal?(selectedPlanStrategyName||'Estrategia seleccionada'):''} selectedSlot={personalTradeJournal?selectedSlot:null} showTradeForm={showTradeForm} loading={tradeJournalLoading} top={currentCalendarTop} right={showTradeForm&&(personalTradeJournal||isChatAdmin)?362:0} onResize={beginJournalCalendarResize} onResizeKey={journalCalendarResizeKey} onMaximize={()=>setCurrentCalendarTop(0)} onList={()=>setCurrentHistoryCalendar(false)} onProjected={personalTradeJournal?openProjectedJournalTrade:undefined} onDelete={deleteTradeJournalEntry}/>}
                     </div> : (
                       <div ref={simulatorSplitRef} className="mobile-simulator" style={{flex:1,minHeight:0,display:'grid',gridTemplateRows:`auto auto auto ${Math.max(0,simulatorChartHeight)}px 12px minmax(230px,1fr)`,gap:0,alignContent:'start',overflowY:'auto',paddingBottom:0}}>
                         <div style={{border:'1px solid rgba(96,165,250,.18)',borderRadius:14,padding:14,background:'rgba(3,16,32,.72)',marginBottom:12}}>
