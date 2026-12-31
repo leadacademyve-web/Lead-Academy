@@ -591,6 +591,39 @@ type LiveTrade = {
   trade_source?: 'REAL' | 'EDUCATIONAL';
 };
 
+// Read every page before publishing the personal journal. Keep the owner filter
+// on every request, and never return partially loaded or duplicated records.
+async function loadCompletePersonalJournal(userId:string,ascending=false,isCurrent:()=>boolean=()=>true):Promise<LiveTrade[]|null>{
+  const pageSize=500;
+  const rows:LiveTrade[]=[];
+  const seen=new Set<string>();
+  let offset=0;
+  let expectedTotal:number|null=null;
+  while(isCurrent()){
+    const {data,error,count}=await supabase.from('student_trade_journal')
+      .select('id,ticker,option_type,strategy,result_pct,created_at,balance_after_trade,plan_strategy_id',offset===0?{count:'exact'}:undefined)
+      .eq('user_id',userId)
+      .order('created_at',{ascending})
+      .order('id',{ascending})
+      .range(offset,offset+pageSize-1);
+    if(!isCurrent())return null;
+    if(error)throw error;
+    const page=(data||[]) as LiveTrade[];
+    if(offset===0&&typeof count==='number')expectedTotal=count;
+    if(page.length===0){
+      if(expectedTotal!==null&&offset<expectedTotal)throw new Error('El historial cambió durante la carga. Vuelve a abrir la bitácora.');
+      break;
+    }
+    for(const trade of page){
+      if(seen.has(trade.id))throw new Error('El historial cambió durante la carga. Vuelve a abrir la bitácora.');
+      seen.add(trade.id);rows.push({...trade,trade_source:'REAL'});
+    }
+    offset+=page.length;
+    if(expectedTotal!==null&&offset>=expectedTotal)break;
+  }
+  return isCurrent()?rows:null;
+}
+
 const DEFAULT_TRADE_STRATEGIES: TradeStrategy[] = ['Apertura Alcista', 'Apertura Bajista', 'Ruptura Alcista', 'Ruptura Bajista'];
 
 function formatPortalNumber(value: number, decimals = 0) {
@@ -778,17 +811,16 @@ function journalMonthIndex(at:number):number{
 function journalMonthCells(monthIndex:number){
   const year=Math.floor(monthIndex/12),month=monthIndex-year*12;
   const first=new Date(Date.UTC(year,month,1));
-  const firstColumn=(first.getUTCDay()+6)%7;
+  const firstColumn=first.getUTCDay(); // DOM · LUN · MAR · MIÉ · JUE · VIE · SÁB
   const totalDays=new Date(Date.UTC(year,month+1,0)).getUTCDate();
-  const calendarWeeks=Math.ceil((firstColumn+totalDays)/7);
-  // Monday through Friday only; omit weeks containing only adjacent-month weekdays.
-  const weeks=Array.from({length:calendarWeeks},(_,week)=>Array.from({length:5},(_,column)=>{
-    const date=new Date(Date.UTC(year,month,1-firstColumn+week*7+column));
+  const weekCount=Math.ceil((firstColumn+totalDays)/7);
+  const cells=Array.from({length:weekCount*7},(_,index)=>{
+    const date=new Date(Date.UTC(year,month,1-firstColumn+index));
     const inMonth=date.getUTCMonth()===month;
     const closed=!journalMarketTradingDay(date);
-    return {key:dayKey(date),day:date.getUTCDate(),inMonth,closed,earlyClose:!closed&&journalMarketEarlyClose(date)};
-  })).filter(week=>week.some(cell=>cell.inMonth));
-  return {first,weekCount:weeks.length,cells:weeks.flat()};
+    return {key:dayKey(date),day:date.getUTCDate(),inMonth,closed,weekend:index%7===0||index%7===6,earlyClose:!closed&&journalMarketEarlyClose(date)};
+  });
+  return {first,weekCount,cells};
 }
 function journalCalendarEntries(trades:LiveTrade[],projected:ProjectedTrade[]){
   const entries:JournalCalendarEntry[]=[
@@ -824,12 +856,12 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
   const byDay=useMemo(()=>journalCalendarEntries(trades,projected),[trades,projected]);
   const today=journalNYDateKey(now);
   const monthTitle=new Intl.DateTimeFormat('es-ES',{timeZone:'UTC',month:'long',year:'numeric'}).format(first);
-  const monthEntries=cells.filter(cell=>cell.inMonth&&!cell.closed).flatMap(cell=>byDay.get(cell.key)||[]);
+  // The market calendar only restricts projections. Historical rows are always
+  // shown on their actual recorded New York date, even if entered while closed.
+  const entriesForCell=(cell:typeof cells[number])=>cell.inMonth?(byDay.get(cell.key)||[]).filter(entry=>entry.kind==='real'||!cell.closed):[];
+  const monthEntries=cells.flatMap(entriesForCell);
   const realCount=monthEntries.filter(entry=>entry.kind==='real').length;
   const projectedCount=monthEntries.length-realCount;
-  const monthPrefix=dayKey(first).slice(0,7)+'-';
-  // Historical entries logged on a closed date remain available in the unchanged list.
-  const outsideSessionRealCount=Array.from(byDay.entries()).filter(([key])=>key.startsWith(monthPrefix)&&!journalMarketTradingDay(new Date(key+'T12:00:00Z'))).reduce((total,[,entries])=>total+entries.filter(entry=>entry.kind==='real').length,0);
   const navStyle={border:'1px solid #355475',background:'#10243a',color:'#fff',padding:'5px 10px',borderRadius:7,fontWeight:850,fontSize:12,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap' as const};
   const statusColor=(result:number)=>result>0?'#4ade80':result<0?'#f87171':'#cbd5e1';
   const realStatus=(result:number)=>result>0?'Exitoso':result<0?'No exitoso':'Neutral';
@@ -837,7 +869,7 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
   return <div aria-label="Calendario mensual de trades" style={{position:'absolute',top:`clamp(0px, ${Math.max(0,top)}px, max(0px, calc(100% - 360px)))`,left:0,right,bottom:0,zIndex:5,border:'1px solid #284465',borderRadius:14,background:'#061729',boxShadow:'0 -8px 26px rgba(0,0,0,.25)',display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden'}}>
     <div role="separator" aria-orientation="horizontal" aria-label="Arrastra para ampliar o reducir el calendario" tabIndex={0} onPointerDown={onResize} onKeyDown={onResizeKey} onDoubleClick={onMaximize} title="Arrastra hacia arriba o abajo · doble clic para ampliar" style={{height:12,flex:'0 0 12px',cursor:'ns-resize',touchAction:'none',display:'grid',placeItems:'center',userSelect:'none'}}><div style={{width:76,height:4,borderRadius:999,background:'rgba(96,165,250,.60)'}}/></div>
     <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6,padding:'4px 12px 9px',flexShrink:0}}>
-      <div style={{display:'flex',alignItems:'baseline',flexWrap:'wrap',gap:8}}><b style={{fontSize:14}}>TRADES RECIENTES</b><span style={{color:'#94a3b8',fontSize:11}}>{loading?'Cargando…':`${formatPortalNumber(realCount)} reales · ${formatPortalNumber(projectedCount)} proyectados${projected.length>1000?' · Límite de 1,000 proyecciones':''}`}</span>{!loading&&outsideSessionRealCount>0&&<button type="button" onClick={onList} title="Registros históricos ingresados en fechas de mercado cerrado. No se han eliminado." style={{background:'transparent',border:0,padding:0,color:'#fbbf24',fontFamily:'inherit',fontSize:11,cursor:'pointer',textDecoration:'underline'}}>{formatPortalNumber(outsideSessionRealCount)} fuera de jornada · ver lista</button>}</div>
+      <div style={{display:'flex',alignItems:'baseline',flexWrap:'wrap',gap:8}}><b style={{fontSize:14}}>TRADES RECIENTES</b><span style={{color:'#94a3b8',fontSize:11}}>{loading?'Cargando…':`${formatPortalNumber(realCount)} reales · ${formatPortalNumber(projectedCount)} proyectados${projected.length>1000?' · Límite de 1,000 proyecciones':''}`}</span></div>
       <div style={{display:'flex',alignItems:'center',gap:7,flexWrap:'wrap'}}>
         <button type="button" style={navStyle} onClick={onMaximize} title="Ampliar calendario al máximo">Ampliar</button>
         <JournalHistorySwitch calendar={true} onChange={calendar=>{if(!calendar)onList();}}/>
@@ -854,20 +886,19 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
         <span><b style={{color:'#4ade80'}}>●</b> Real exitoso</span><span><b style={{color:'#f87171'}}>●</b> Real no exitoso</span><span><b style={{color:'#60a5fa'}}>●</b> Proyectado</span><span style={{opacity:.7}}>Hora NY</span>
       </div>
     </div>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',margin:'0 8px',border:'1px solid #284465',borderBottom:0,borderRadius:'8px 8px 0 0',overflow:'hidden',flexShrink:0}}>
-      {['LUN','MAR','MIÉ','JUE','VIE'].map((day,i)=><div key={day} style={{textAlign:'center',padding:'5px 0',fontSize:11,fontWeight:850,color:'#cbd5e1',background:'#10243a',borderRight:i===4?0:'1px solid #284465'}}>{day}</div>)}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',margin:'0 8px',border:'1px solid #284465',borderBottom:0,borderRadius:'8px 8px 0 0',overflow:'hidden',flexShrink:0}}>
+      {['DOM','LUN','MAR','MIÉ','JUE','VIE','SÁB'].map((day,i)=><div key={day} style={{textAlign:'center',padding:'5px 0',fontSize:11,fontWeight:850,color:i===0||i===6?'#71869c':'#cbd5e1',background:i===0||i===6?'#081727':'#10243a',borderRight:i===6?0:'1px solid #284465'}}>{day}</div>)}
     </div>
-    <div aria-label={monthTitle} style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gridTemplateRows:`repeat(${weekCount},minmax(0,1fr))`,flex:1,minHeight:0,margin:'0 8px 8px',border:'1px solid #284465',borderRadius:'0 0 8px 8px',overflow:'hidden'}}>
+    <div aria-label={monthTitle} style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',gridTemplateRows:`repeat(${weekCount},minmax(0,1fr))`,flex:1,minHeight:0,margin:'0 8px 8px',border:'1px solid #284465',borderRadius:'0 0 8px 8px',overflow:'hidden'}}>
       {cells.map((cell,index)=>{
-        // Closed dates are non-interactive slots, preserving weekday alignment.
         const usable=cell.inMonth&&!cell.closed;
-        const entries=usable&&!loading?(byDay.get(cell.key)||[]):[];
-        const isToday=usable&&cell.key===today;
-        return <div key={cell.key} data-calendar-day={usable?cell.key:undefined} data-market-closed={cell.inMonth&&cell.closed?cell.key:undefined} style={{display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden',borderRight:index%5===4?0:'1px solid #284465',borderBottom:index>=cells.length-5?0:'1px solid #284465',background:usable?'#0c1e32':'#071320',boxShadow:isToday?'inset 0 0 0 1px #60a5fa':'none',padding:3,boxSizing:'border-box'}}>
+        const entries=loading?[]:entriesForCell(cell);
+        const isToday=cell.inMonth&&cell.key===today;
+        return <div key={cell.key} data-calendar-day={cell.inMonth?cell.key:undefined} data-market-closed={cell.inMonth&&cell.closed?cell.key:undefined} style={{display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden',borderRight:index%7===6?0:'1px solid #284465',borderBottom:index>=cells.length-7?0:'1px solid #284465',background:usable?'#0c1e32':'#071320',boxShadow:isToday?'inset 0 0 0 1px #60a5fa':'none',padding:3,boxSizing:'border-box'}}>
           {cell.inMonth&&<div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:3,flexShrink:0,padding:'1px 3px 3px',fontSize:12,fontWeight:900,color:!usable?'#687d93':isToday?'#93c5fd':'#e2e8f0'}}>
-            <span style={{background:isToday?'#245caa':'transparent',borderRadius:5,padding:'0 3px'}}>{cell.day}{isToday?' · HOY':''}{cell.earlyClose&&<span style={{fontSize:9,color:'#fbbf24',marginLeft:4}}>CIERRE 1 PM</span>}</span>{entries.length>0&&<span style={{fontWeight:700,fontSize:9,color:'#9eb4cd'}}>{entries.length} {entries.length===1?'trade':'trades'}</span>}
+            <span style={{background:isToday&&usable?'#245caa':'transparent',borderRadius:5,padding:'0 3px'}}>{cell.day}{isToday?' · HOY':''}{cell.earlyClose&&<span style={{fontSize:9,color:'#fbbf24',marginLeft:4}}>CIERRE 1 PM</span>}</span>{entries.length>0&&<span style={{fontWeight:700,fontSize:9,color:'#9eb4cd'}}>{entries.length} {entries.length===1?'trade':'trades'}</span>}
           </div>}
-          {cell.inMonth&&cell.closed&&<div style={{flex:1,display:'grid',placeItems:'center',fontSize:11,fontWeight:800,color:'#71869c',textAlign:'center'}}>Mercado cerrado</div>}
+          {cell.inMonth&&cell.closed&&(!cell.weekend||entries.length>0)&&<div style={{flex:entries.length? '0 0 auto':1,display:'grid',placeItems:'center',fontSize:10,fontWeight:800,color:'#71869c',textAlign:'center',paddingBottom:entries.length?3:0}}>{entries.length?'Mercado cerrado · registro histórico':'Mercado cerrado'}</div>}
           {entries.length>0&&<div aria-label={`${entries.length} trades de este día`} style={{display:'flex',flexDirection:'column',gap:3,minHeight:0,flex:1,overflowY:'auto',overflowX:'hidden',overscrollBehavior:'contain',scrollbarWidth:'thin'}}>
             {entries.map(entry=>{
               const isProjected=entry.kind==='projected';
@@ -1047,6 +1078,8 @@ export default function DashboardPage() {
   const [tradeJournalError, setTradeJournalError] = useState<string | null>(null);
   const [savingTrade, setSavingTrade] = useState(false);
   const [storedTrades, setLiveTrades] = useState<LiveTrade[]>([]);
+  const journalLoadVersion=useRef(0);
+  const journalLoadedScope=useRef('');
   const [tradeStrategies, setTradeStrategies] = useState<TradeStrategy[]>(DEFAULT_TRADE_STRATEGIES);
   const [tradeJournalMode, setTradeJournalMode] = useState<'REAL' | 'EDUCATIONAL'>('REAL');
   const [strategyCatalog,setStrategyCatalog]=useState<{id:string;name:string}[]>([]);
@@ -1212,69 +1245,56 @@ useEffect(()=>{
   }
 
   async function loadTradeJournal(showLoading = false, requestedMode?: 'REAL' | 'EDUCATIONAL', requestedPersonal?: boolean) {
-    if (showLoading) setTradeJournalLoading(true);
+    const version=++journalLoadVersion.current;
+    const isCurrent=()=>journalLoadVersion.current===version;
+    const usePersonal=requestedPersonal??personalTradeJournal;
+    if(showLoading)setTradeJournalLoading(true);
     setTradeJournalError(null);
-
-    const { data: authData } = await supabase.auth.getUser();
-    const authUser = authData.user;
-    const actualIsAdmin = isChatAdminEmail(authUser?.email || userEmail);
-    const usePersonal = requestedPersonal ?? personalTradeJournal;
-
-    if (usePersonal) {
-      setPersonalTradeJournal(true);
-      setTradeJournalMode('REAL');
-      if (!authUser?.id) {
-        setTradeJournalError('Tu sesión no está disponible. Inicia sesión nuevamente.');
-        if (showLoading) setTradeJournalLoading(false);
+    setPersonalTradeJournal(usePersonal);
+    // A prior request for another view must never overwrite this view or show
+    // another scope's rows while the personal history is loading.
+    if((usePersonal&&!journalLoadedScope.current.startsWith('personal:'))||(!usePersonal&&journalLoadedScope.current.startsWith('personal:'))){
+      setLiveTrades([]);journalLoadedScope.current='';
+    }
+    if(usePersonal)setTradeJournalMode('REAL');
+    try{
+      const {data:authData}=await supabase.auth.getUser();
+      if(!isCurrent())return;
+      const authUser=authData.user;
+      const actualIsAdmin=isChatAdminEmail(authUser?.email||userEmail);
+      if(usePersonal){
+        if(!authUser?.id)throw new Error('Tu sesión no está disponible. Inicia sesión nuevamente.');
+        const scope='personal:'+authUser.id;
+        if(journalLoadedScope.current!==scope){
+          setLiveTrades([]);journalLoadedScope.current='';
+        }
+        const rows=await loadCompletePersonalJournal(authUser.id,false,isCurrent);
+        if(!isCurrent()||rows===null)return;
+        setLiveTrades(rows);journalLoadedScope.current=scope;
         return;
       }
-      const { data, error } = await supabase
-        .from('student_trade_journal')
-        .select('id,ticker,option_type,strategy,result_pct,created_at,balance_after_trade,plan_strategy_id')
-        .eq('user_id', authUser.id)
-        .order('created_at', { ascending: false });
-      if (error) {
-        setTradeJournalError('No se pudo cargar tu bitácora personal. Ejecuta primero el SQL de Bitácora Personal.');
-        if (showLoading) setTradeJournalLoading(false);
-        return;
+
+      let mode:'REAL'|'EDUCATIONAL'=requestedMode||tradeJournalMode;
+      if(actualIsAdmin&&!requestedMode){
+        const {data:modeSetting,error:modeError}=await supabase.from('portal_settings').select('value').eq('key','trade_journal_mode').maybeSingle();
+        if(!isCurrent())return;
+        mode=!modeError&&String(modeSetting?.value||'').toUpperCase()==='EDUCATIONAL'?'EDUCATIONAL':'REAL';
       }
-      setLiveTrades((data || []).map((row: any) => ({ ...row, trade_source: 'REAL' })) as LiveTrade[]);
-      if (showLoading) setTradeJournalLoading(false);
-      return;
+      setTradeJournalMode(mode);
+      if(mode==='EDUCATIONAL'){
+        setLiveTrades([]);journalLoadedScope.current='educational';return;
+      }
+      const {data,error}=await supabase.from('live_trade_journal')
+        .select('id,ticker,option_type,strategy,result_pct,created_at,live_session_id,trade_source')
+        .eq('trade_source',mode).order('created_at',{ascending:false});
+      if(!isCurrent())return;
+      if(error)throw error;
+      setLiveTrades((data||[]) as LiveTrade[]);journalLoadedScope.current='official';
+    }catch(error:any){
+      if(isCurrent())setTradeJournalError((usePersonal?'No se pudo cargar la bitácora personal completa. Vuelve a abrirla. ':'No se pudo cargar la bitácora por modo. ')+(error?.message||''));
+    }finally{
+      if(isCurrent())setTradeJournalLoading(false);
     }
-
-    setPersonalTradeJournal(false);
-    let mode: 'REAL' | 'EDUCATIONAL' = requestedMode || tradeJournalMode;
-
-    if (actualIsAdmin && !requestedMode) {
-      const { data: modeSetting, error: modeError } = await supabase
-        .from('portal_settings')
-        .select('value')
-        .eq('key', 'trade_journal_mode')
-        .maybeSingle();
-      mode = !modeError && String(modeSetting?.value || '').toUpperCase() === 'EDUCATIONAL' ? 'EDUCATIONAL' : 'REAL';
-    }
-
-    setTradeJournalMode(mode);
-
-    if (mode === 'EDUCATIONAL') {
-      setLiveTrades([]);
-      if (showLoading) setTradeJournalLoading(false);
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from('live_trade_journal')
-      .select('id,ticker,option_type,strategy,result_pct,created_at,live_session_id,trade_source')
-      .eq('trade_source', mode)
-      .order('created_at', { ascending: false });
-    if (error) {
-      setTradeJournalError('No se pudo cargar la bitácora por modo. Ejecuta primero la migración SQL REAL / EDUCACIONAL en Supabase.');
-      if (showLoading) setTradeJournalLoading(false);
-      return;
-    }
-    setLiveTrades((data || []) as LiveTrade[]);
-    if (showLoading) setTradeJournalLoading(false);
   }
 
   async function setTradeMode(mode: 'REAL' | 'EDUCATIONAL') {
@@ -1286,6 +1306,9 @@ useEffect(()=>{
     // Educational scenarios are local and must not depend on an admin RPC.
     setTradeJournalMode(mode);
     if (mode === 'EDUCATIONAL') {
+      ++journalLoadVersion.current;
+      journalLoadedScope.current='educational';
+      setLiveTrades([]);
       setSimStartDate('');
       setSimEndDate('');
       setSimStrategy('ALL');
@@ -1451,7 +1474,7 @@ useEffect(()=>{
   const [selectedSlot,setSelectedSlot]=useState<number|null>(null);
   useEffect(()=>{if(!showTradeForm)setSelectedSlot(null);},[showTradeForm]);
   useEffect(()=>{if(!showTradeJournal)return;const timer=window.setInterval(()=>setRaceNow(Date.now()),15000);setRaceNow(Date.now());return()=>window.clearInterval(timer);},[showTradeJournal]);
-  useEffect(()=>{let alive=true;if(!planOwner.current||!planReady||!showTradeJournal)return;const uid=planOwner.current;void (async()=>{const {data,error}=await supabase.from('student_trade_journal').select('id,ticker,option_type,strategy,result_pct,created_at,balance_after_trade,plan_strategy_id').eq('user_id',uid).order('created_at',{ascending:true});if(alive&&!error&&planOwner.current===uid)setRaceReal((data||[]) as LiveTrade[]);})();return()=>{alive=false;};},[planReady,userEmail,showTradeJournal,savedPlan,storedTrades]);
+  useEffect(()=>{let alive=true;if(!planOwner.current||!planReady||!showTradeJournal)return;const uid=planOwner.current;const current=()=>alive&&planOwner.current===uid;void (async()=>{try{const rows=await loadCompletePersonalJournal(uid,true,current);if(current()&&rows!==null)setRaceReal(rows);}catch{/* Retain the last complete comparison if a refresh fails. */}})();return()=>{alive=false;};},[planReady,userEmail,showTradeJournal,savedPlan,storedTrades]);
   const projectedRows=useMemo(()=>savedPlan?.active&&savedPlan.baseline?projectionRows(savedPlan,raceNow,savedPlan.balance,savedPlan.peak,savedPlan.baseline.seed,savedPlan.consumed):[],[savedPlan,raceNow]);
   const tradeStats = useMemo(() => {
     const total = liveTrades.length;
