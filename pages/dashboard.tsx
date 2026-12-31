@@ -597,6 +597,118 @@ function tradePct(value: number) {
   return `${n > 0 ? '+' : ''}${formatPortalNumber(n, 1)}%`;
 }
 
+/** The reset date belongs to the personal chart only; journal entries and plans are never modified. */
+function PersonalBalanceHistory({account,scope,strategyName,trades,loading,locked}:{
+  account:string;scope:string;strategyName:string;trades:LiveTrade[];loading:boolean;locked:boolean;
+}){
+  const [history,setHistory]=useState<{status:'loading'|'ready'|'error';owner:string;resetAt:string|null}>({status:'loading',owner:'',resetAt:null});
+  const [hoverId,setHoverId]=useState<string|null>(null);
+  const [confirm,setConfirm]=useState(false);
+  const [working,setWorking]=useState(false);
+  const [notice,setNotice]=useState('');
+  const resetLock=useRef(false);
+
+  useEffect(()=>{
+    let alive=true;
+    setHistory({status:'loading',owner:'',resetAt:null});
+    setHoverId(null);setConfirm(false);setNotice('');
+    void (async()=>{
+      try{
+        const {data:auth,error:authError}=await supabase.auth.getUser();
+        if(authError||!auth.user||auth.user.email?.toLowerCase()!==account.toLowerCase())throw new Error('Sesión no disponible');
+        const owner=auth.user.id;
+        const {data,error}=await supabase.from('student_balance_history_resets').select('reset_at').eq('user_id',owner).eq('scope_key',scope).maybeSingle();
+        if(error)throw error;
+        const resetAt=data?.reset_at??null;
+        if(resetAt!==null&&!Number.isFinite(Date.parse(resetAt)))throw new Error('Fecha inválida');
+        if(alive)setHistory({status:'ready',owner,resetAt});
+      }catch{
+        if(alive)setHistory({status:'error',owner:'',resetAt:null});
+      }
+    })();
+    return()=>{alive=false;};
+  },[account,scope]);
+
+  const rows=useMemo(()=>{
+    const cutoff=history.resetAt===null?null:Date.parse(history.resetAt);
+    return trades.map((trade,index)=>({trade,number:trades.length-index,balance:Number(trade.balance_after_trade)}))
+      .reverse().filter(({trade,balance})=>trade.balance_after_trade!=null&&Number.isFinite(balance)&&(cutoff===null||Date.parse(trade.created_at)>cutoff));
+  },[trades,history.resetAt]);
+  const canReset=history.status==='ready'&&!!history.owner&&!loading&&!locked&&!working&&rows.length>0;
+  async function resetHistory(){
+    if(!confirm||!canReset||resetLock.current)return;
+    resetLock.current=true;setWorking(true);setNotice('');
+    try{
+      const {data,error}=await supabase.rpc('reset_my_balance_history',{p_scope:scope,p_expected_user_id:history.owner});
+      if(error||typeof data!=='string'||!Number.isFinite(Date.parse(data)))throw new Error('No se pudo confirmar el reinicio');
+      setHistory(current=>({...current,resetAt:data}));
+      setHoverId(null);setConfirm(false);
+      setNotice('Historial reiniciado.');
+    }catch{
+      setNotice('No se pudo confirmar el reinicio. Recarga la página para verificar el estado.');
+    }finally{resetLock.current=false;setWorking(false);}
+  }
+
+  const vals=rows.map(row=>row.balance);
+  const lo=vals.length?Math.min(...vals):0,hi=vals.length?Math.max(...vals):0,span=Math.max(1,hi-lo);
+  const x=(i:number)=>10+680*i/Math.max(1,vals.length-1);
+  const y=(v:number)=>90-80*(v-lo)/span;
+  const hoverIndex=hoverId===null?-1:rows.findIndex(row=>row.trade.id===hoverId);
+  const hovered=hoverIndex>=0?rows[hoverIndex]:null;
+  const hoverX=hoverIndex>=0?x(hoverIndex)/7:0;
+  const isLoading=loading||history.status==='loading';
+  return <div style={{background:'#081b30',border:'1px solid #284465',borderRadius:12,padding:10,flexShrink:0}}>
+    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+      <b>BALANCE REAL POR TRADE</b>
+      <button type="button" className="btn btn-secondary" disabled={!canReset} onClick={()=>{setHoverId(null);setNotice('');setConfirm(true);}} style={{minHeight:30,padding:'5px 10px',fontSize:12,fontWeight:900,border:'1px solid rgba(77,145,255,.48)',background:'linear-gradient(180deg,rgba(31,94,188,.30),rgba(17,52,108,.26))',opacity:canReset?1:.55,cursor:canReset?'pointer':'default'}}>Reiniciar historial</button>
+    </div>
+    <small style={{display:'block'}}>{isLoading?'Cargando historial de saldos…':`${formatPortalNumber(rows.length)} saldos registrados · no incluye saldos históricos desconocidos`}</small>
+    {history.status==='error'&&<small role="status" style={{display:'block',color:'#fbbf24'}}>No se pudo verificar el reinicio guardado. Se muestran los saldos disponibles; recarga la página para habilitar el reinicio.</small>}
+    {notice&&!confirm&&<small role="status" style={{display:'block',color:'#86efac'}}>{notice}</small>}
+    {!isLoading&&vals.length>0?<><strong>{formatPortalMoney(vals[vals.length-1])}</strong>
+      <div style={{width:'100%',maxWidth:700,height:100,margin:'0 auto',position:'relative',cursor:'crosshair',userSelect:'none'}} onPointerLeave={()=>setHoverId(null)} onPointerCancel={()=>setHoverId(null)}>
+        <svg viewBox="0 0 700 100" tabIndex={0} aria-label="Balance real por trade. Usa las flechas izquierda y derecha para explorar los saldos." style={{width:'100%',height:100}} onBlur={()=>setHoverId(null)} onKeyDown={e=>{
+          if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+            e.preventDefault();
+            const next=hoverIndex<0?(e.key==='ArrowLeft'?rows.length-1:0):Math.max(0,Math.min(rows.length-1,hoverIndex+(e.key==='ArrowLeft'?-1:1)));
+            setHoverId(rows[next].trade.id);
+          }else if(e.key==='Escape')setHoverId(null);
+        }} onPointerMove={e=>{
+          const rect=e.currentTarget.getBoundingClientRect();
+          const ratio=Math.max(0,Math.min(1,((e.clientX-rect.left)/Math.max(1,rect.width)*700-10)/680));
+          setHoverId(rows[Math.round(ratio*(rows.length-1))].trade.id);
+        }} onPointerDown={e=>{
+          const rect=e.currentTarget.getBoundingClientRect();
+          const ratio=Math.max(0,Math.min(1,((e.clientX-rect.left)/Math.max(1,rect.width)*700-10)/680));
+          setHoverId(rows[Math.round(ratio*(rows.length-1))].trade.id);
+        }}>
+          <rect x="0" y="0" width="700" height="100" fill="transparent" pointerEvents="all"/>
+          {vals.length>1&&<polyline fill="none" stroke="#4ade80" strokeWidth="2" points={vals.map((v,i)=>`${x(i)},${y(v)}`).join(' ')}/>}
+          {hovered&&<line x1={x(hoverIndex)} x2={x(hoverIndex)} y1="4" y2="96" stroke="rgba(255,255,255,.28)" strokeWidth="1" />}
+          {vals.map((v,i)=><circle key={rows[i].trade.id} cx={x(i)} cy={y(v)} r={hoverIndex===i?5:3} fill="#60a5fa" stroke={hoverIndex===i?'#dbeafe':'none'} strokeWidth="2"/>)}
+        </svg>
+        {hovered&&<div role="status" style={{position:'absolute',top:4,...(hoverX>50?{right:`clamp(0px, ${100-hoverX}% + 10px, calc(100% - 200px))`}:{left:`clamp(0px, ${hoverX}% + 10px, calc(100% - 200px))`}),width:200,maxWidth:'100%',boxSizing:'border-box',pointerEvents:'none',padding:'9px 12px',borderRadius:10,border:'1px solid rgba(96,165,250,.35)',background:'rgba(3,13,28,.96)',boxShadow:'0 10px 30px rgba(0,0,0,.35)',fontSize:13,lineHeight:1.4,zIndex:3}}>
+          <div style={{fontWeight:950,color:'#fff',fontSize:14}}>Trade #{formatPortalNumber(hovered.number)} · {hovered.trade.ticker}</div>
+          <div style={{fontSize:11,color:'#cbd5e1'}}>{new Date(hovered.trade.created_at).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})} NY</div>
+          <div style={{marginTop:4}}>Balance: <strong style={{fontSize:14}}>{formatPortalMoney(hovered.balance)}</strong></div>
+          <div>Resultado: <strong style={{color:Number(hovered.trade.result_pct)>=0?'#4ade80':'#f87171'}}>{tradePct(Number(hovered.trade.result_pct))}</strong></div>
+        </div>}
+      </div>
+    </>:<div style={{height:119,display:'grid',placeItems:'center',color:'#94a3b8',fontSize:13,textAlign:'center'}}>{isLoading?'Cargando…':history.resetAt?'Esperando nuevos saldos reales.':'Aún no hay saldos reales registrados.'}</div>}
+    {confirm&&<div onMouseDown={e=>{if(e.target===e.currentTarget&&!working){setConfirm(false);setNotice('');}}} style={{position:'fixed',inset:0,zIndex:10030,background:'rgba(0,0,0,.72)',backdropFilter:'blur(8px)',display:'grid',placeItems:'center',padding:20}}>
+      <div role="dialog" aria-modal="true" aria-label="Reiniciar historial de saldos" style={{width:'min(500px,94vw)',maxWidth:'100%',boxSizing:'border-box',borderRadius:22,border:'1px solid rgba(255,255,255,.14)',background:'#0b172a',boxShadow:'0 30px 90px rgba(0,0,0,.58)',padding:24,color:'#fff'}}>
+        <h2 style={{margin:'0 0 9px',fontSize:24}}>¿Reiniciar historial de saldos?</h2>
+        <p style={{margin:0,color:'rgba(255,255,255,.76)',fontSize:13.5,lineHeight:1.55}}>La gráfica de <b>{strategyName}</b> comenzará desde cero. Los {formatPortalNumber(rows.length)} saldos registrados dejarán de mostrarse en esta gráfica; tus trades reales, estadísticas, saldo actual y plan financiero seguirán intactos.</p>
+        {notice&&<p role="alert" style={{color:'#fbbf24',fontSize:13}}>{notice}</p>}
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginTop:20}}>
+          <button type="button" className="btn btn-secondary" disabled={working} onClick={()=>{setConfirm(false);setNotice('');}} style={{minHeight:46,fontWeight:900}}>Cancelar</button>
+          <button type="button" disabled={!canReset} onClick={resetHistory} style={{minHeight:46,borderRadius:11,border:'1px solid rgba(248,113,113,.5)',background:'linear-gradient(180deg,#b72b35,#8f1f29)',color:'#fff',fontWeight:950,cursor:working?'wait':'pointer',opacity:canReset?1:.65}}>{working?'Reiniciando…':'Sí, reiniciar historial'}</button>
+        </div>
+      </div>
+    </div>}
+  </div>;
+}
+
 type PortalIconName = 'videos' | 'chat' | 'book' | 'calendar' | 'live' | 'play' | 'classes' | 'profile' | 'support' | 'arrow' | 'download' | 'external' | 'image' | 'wifi' | 'pause';
 
 function PortalIcon({ name, size = 20 }: { name: PortalIconName; size?: number }) {
@@ -2756,7 +2868,7 @@ return normalized;
                       ].map(([label,value,color]) => <div key={String(label)} style={{ border:'1px solid rgba(96,165,250,.15)', borderRadius:12, padding:'12px 13px', background:'rgba(6,24,47,.78)' }}><div style={{ color:String(color), fontSize:10, fontWeight:900 }}>{label}</div><div style={{ fontSize:25, fontWeight:950, marginTop:7 }}>{value}</div></div>)}
                     </div>
                     <div className="mj-summary-layout" style={{ display:'grid', gridTemplateColumns: showTradeForm && (personalTradeJournal || isChatAdmin) ? 'minmax(0,1fr) 350px' : '1fr', gap:12, flex:1, minHeight:0 }}>
-                      <div ref={tradeSummarySplitRef} className="mobile-trade-summary" style={{ minWidth:0, minHeight:0, display:'flex', flexDirection:'column' }}>{personalTradeJournal&&(()=>{const rows=[...liveTrades].reverse().filter(t=>t.balance_after_trade!=null&&Number.isFinite(Number(t.balance_after_trade)));const vals=rows.map(t=>Number(t.balance_after_trade));const lo=Math.min(...vals),hi=Math.max(...vals),span=Math.max(1,hi-lo);return <div style={{background:'#081b30',border:'1px solid #284465',borderRadius:12,padding:10,flexShrink:0}}><b>BALANCE REAL POR TRADE</b><small style={{display:'block'}}>{rows.length} saldos registrados · no incluye saldos históricos desconocidos</small>{vals.length?<><strong>{formatPortalMoney(vals[vals.length-1])}</strong><svg viewBox="0 0 700 100" style={{width:'100%',height:100}}>{vals.length>1&&<polyline fill="none" stroke="#4ade80" strokeWidth="2" points={vals.map((v,i)=>`${10+680*i/Math.max(1,vals.length-1)},${90-80*(v-lo)/span}`).join(' ')}/>}{vals.map((v,i)=><circle key={rows[i].id} cx={10+680*i/Math.max(1,vals.length-1)} cy={90-80*(v-lo)/span} r="3" fill="#60a5fa"><title>{rows[i].ticker}: {formatPortalMoney(v)}</title></circle>)}</svg></>:<p>Aún no hay saldos reales registrados.</p>}</div>})()}
+                      <div ref={tradeSummarySplitRef} className="mobile-trade-summary" style={{ minWidth:0, minHeight:0, display:'flex', flexDirection:'column' }}>{personalTradeJournal&&<PersonalBalanceHistory key={JSON.stringify([userEmail,planStrategy])} account={userEmail} scope={planStrategy} strategyName={selectedPlanStrategyName||'Estrategia seleccionada'} trades={liveTrades} loading={tradeJournalLoading} locked={!planReady||!selectedPlanStrategyName||savingTrade||showTradeForm||!!tradeJournalError||planBusy}/>}
                         <div className="mobile-wide-table mj-strategy" style={{ border:'1px solid rgba(96,165,250,.15)', borderRadius:14, overflow:'hidden', background:'rgba(3,16,32,.72)', height:strategyPanelHeight, minHeight:0, display:'flex', flexDirection:'column', flex:'0 0 auto' }}>
                           <div style={{ padding:'12px 14px', fontWeight:950, fontSize:15, flex:'0 0 auto' }}>RENDIMIENTO POR ESTRATEGIA</div>
                           <div className="mj-strategy-head" style={{ display:'grid', gridTemplateColumns:'1.7fr .55fr .65fr .75fr .8fr 1fr 1fr 1fr', gap:8, padding:'10px 14px', fontSize:14, opacity:.78, fontWeight:850, background:'rgba(7,23,42,.96)', flex:'0 0 auto' }}><span>Estrategia</span><span>Trades</span><span>Exitosos</span><span>No exitosos</span><span>Win Rate</span><span>Resultado</span><span>Prom. exitoso</span><span>Prom. no exitoso</span></div>
