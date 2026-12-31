@@ -98,6 +98,21 @@ function marketHoliday(d: Date) {
   const jan=fixed(1,1);
   return [dayKey(shiftDay(jan,jan.getUTCDay()===0?1:0)),nth(1,1,3),nth(2,1,3),dayKey(shiftDay(easter,-2)),dayKey(shiftDay(may,-((may.getUTCDay()+6)%7))),observed(6,19),observed(7,4),nth(9,1,1),nth(11,4,4),observed(12,25)].includes(key);
 }
+// NYSE/Nasdaq regular daytime sessions for the capital plan and personal journal.
+// Known extraordinary full-day closures can be added here when officially announced.
+const journalExceptionalMarketClosures=new Set(['2025-01-09']);
+function journalMarketTradingDay(date:Date):boolean{
+  const weekday=date.getUTCDay();
+  return weekday!==0&&weekday!==6&&!marketHoliday(date)&&!journalExceptionalMarketClosures.has(dayKey(date));
+}
+function journalMarketEarlyClose(date:Date):boolean{
+  if(!journalMarketTradingDay(date))return false;
+  const key=dayKey(date);
+  const november=new Date(Date.UTC(date.getUTCFullYear(),10,1,12));
+  const thanksgiving=shiftDay(november,(4-november.getUTCDay()+7)%7+21);
+  return key.endsWith('-07-03')||key.endsWith('-12-24')||key===dayKey(shiftDay(thanksgiving,1));
+}
+
 function calendarDisplay(finished:string[],cancelled:string[],course:string) {
   const today=nyDay(); const base=new Date(today+'T12:00:00Z');
   const courseStart=/^\d{4}-\d{2}-\d{2}/.test(course)?new Date(course.slice(0,10)+'T12:00:00Z'):null;
@@ -742,7 +757,7 @@ function PortalIcon({ name, size = 20 }: { name: PortalIconName; size?: number }
 }
 
 const planDefaults={initial:5000,balance:5000,goal:1000000,peak:5000,win:65,tp:12,sl:15,exposure:10,limit:55,daily:3,cost:.3,dayStart:5000,done:0,dayLoss:3,mode:'decreasing',tiers:[{at:25000,pct:7.5},{at:50000,pct:5},{at:100000,pct:3},{at:250000,pct:2},{at:500000,pct:1}]};
-type CapitalPlan = typeof planDefaults & {active:boolean; baseline?: {at:number; seed:number; config:typeof planDefaults; balance:number; peak:number}; consumed?:number[]; scenarioSeed?:number; scenarioAt?:number};
+type CapitalPlan = typeof planDefaults & {active:boolean; baseline?: {at:number; seed:number; config:typeof planDefaults; balance:number; peak:number; calendarVersion?:1|2}; consumed?:number[]; scenarioSeed?:number; scenarioAt?:number};
 type ProjectedTrade={at:number; investment:number; result:number; balance:number; type:TradeOptionType};
 type JournalCalendarEntry =
   | {kind:'real';key:string;at:number;number:number;trade:LiveTrade}
@@ -765,12 +780,15 @@ function journalMonthCells(monthIndex:number){
   const first=new Date(Date.UTC(year,month,1));
   const firstColumn=(first.getUTCDay()+6)%7;
   const totalDays=new Date(Date.UTC(year,month+1,0)).getUTCDate();
-  const weekCount=Math.ceil((firstColumn+totalDays)/7);
-  const cells=Array.from({length:weekCount*7},(_,i)=>{
-    const date=new Date(Date.UTC(year,month,1-firstColumn+i));
-    return {key:date.toISOString().slice(0,10),day:date.getUTCDate(),inMonth:date.getUTCMonth()===month,weekend:i%7>=5};
-  });
-  return {first,weekCount,cells};
+  const calendarWeeks=Math.ceil((firstColumn+totalDays)/7);
+  // Monday through Friday only; omit weeks containing only adjacent-month weekdays.
+  const weeks=Array.from({length:calendarWeeks},(_,week)=>Array.from({length:5},(_,column)=>{
+    const date=new Date(Date.UTC(year,month,1-firstColumn+week*7+column));
+    const inMonth=date.getUTCMonth()===month;
+    const closed=!journalMarketTradingDay(date);
+    return {key:dayKey(date),day:date.getUTCDate(),inMonth,closed,earlyClose:!closed&&journalMarketEarlyClose(date)};
+  })).filter(week=>week.some(cell=>cell.inMonth));
+  return {first,weekCount:weeks.length,cells:weeks.flat()};
 }
 function journalCalendarEntries(trades:LiveTrade[],projected:ProjectedTrade[]){
   const entries:JournalCalendarEntry[]=[
@@ -806,9 +824,12 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
   const byDay=useMemo(()=>journalCalendarEntries(trades,projected),[trades,projected]);
   const today=journalNYDateKey(now);
   const monthTitle=new Intl.DateTimeFormat('es-ES',{timeZone:'UTC',month:'long',year:'numeric'}).format(first);
-  const monthEntries=cells.filter(cell=>cell.inMonth).flatMap(cell=>byDay.get(cell.key)||[]);
+  const monthEntries=cells.filter(cell=>cell.inMonth&&!cell.closed).flatMap(cell=>byDay.get(cell.key)||[]);
   const realCount=monthEntries.filter(entry=>entry.kind==='real').length;
   const projectedCount=monthEntries.length-realCount;
+  const monthPrefix=dayKey(first).slice(0,7)+'-';
+  // Historical entries logged on a closed date remain available in the unchanged list.
+  const outsideSessionRealCount=Array.from(byDay.entries()).filter(([key])=>key.startsWith(monthPrefix)&&!journalMarketTradingDay(new Date(key+'T12:00:00Z'))).reduce((total,[,entries])=>total+entries.filter(entry=>entry.kind==='real').length,0);
   const navStyle={border:'1px solid #355475',background:'#10243a',color:'#fff',padding:'5px 10px',borderRadius:7,fontWeight:850,fontSize:12,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap' as const};
   const statusColor=(result:number)=>result>0?'#4ade80':result<0?'#f87171':'#cbd5e1';
   const realStatus=(result:number)=>result>0?'Exitoso':result<0?'No exitoso':'Neutral';
@@ -816,7 +837,7 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
   return <div aria-label="Calendario mensual de trades" style={{position:'absolute',top:`clamp(0px, ${Math.max(0,top)}px, max(0px, calc(100% - 360px)))`,left:0,right,bottom:0,zIndex:5,border:'1px solid #284465',borderRadius:14,background:'#061729',boxShadow:'0 -8px 26px rgba(0,0,0,.25)',display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden'}}>
     <div role="separator" aria-orientation="horizontal" aria-label="Arrastra para ampliar o reducir el calendario" tabIndex={0} onPointerDown={onResize} onKeyDown={onResizeKey} onDoubleClick={onMaximize} title="Arrastra hacia arriba o abajo · doble clic para ampliar" style={{height:12,flex:'0 0 12px',cursor:'ns-resize',touchAction:'none',display:'grid',placeItems:'center',userSelect:'none'}}><div style={{width:76,height:4,borderRadius:999,background:'rgba(96,165,250,.60)'}}/></div>
     <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6,padding:'4px 12px 9px',flexShrink:0}}>
-      <div style={{display:'flex',alignItems:'baseline',flexWrap:'wrap',gap:8}}><b style={{fontSize:14}}>TRADES RECIENTES</b><span style={{color:'#94a3b8',fontSize:11}}>{loading?'Cargando…':`${formatPortalNumber(realCount)} reales · ${formatPortalNumber(projectedCount)} proyectados${projected.length>1000?' · Límite de 1,000 proyecciones':''}`}</span></div>
+      <div style={{display:'flex',alignItems:'baseline',flexWrap:'wrap',gap:8}}><b style={{fontSize:14}}>TRADES RECIENTES</b><span style={{color:'#94a3b8',fontSize:11}}>{loading?'Cargando…':`${formatPortalNumber(realCount)} reales · ${formatPortalNumber(projectedCount)} proyectados${projected.length>1000?' · Límite de 1,000 proyecciones':''}`}</span>{!loading&&outsideSessionRealCount>0&&<button type="button" onClick={onList} title="Registros históricos ingresados en fechas de mercado cerrado. No se han eliminado." style={{background:'transparent',border:0,padding:0,color:'#fbbf24',fontFamily:'inherit',fontSize:11,cursor:'pointer',textDecoration:'underline'}}>{formatPortalNumber(outsideSessionRealCount)} fuera de jornada · ver lista</button>}</div>
       <div style={{display:'flex',alignItems:'center',gap:7,flexWrap:'wrap'}}>
         <button type="button" style={navStyle} onClick={onMaximize} title="Ampliar calendario al máximo">Ampliar</button>
         <JournalHistorySwitch calendar={true} onChange={calendar=>{if(!calendar)onList();}}/>
@@ -833,18 +854,20 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
         <span><b style={{color:'#4ade80'}}>●</b> Real exitoso</span><span><b style={{color:'#f87171'}}>●</b> Real no exitoso</span><span><b style={{color:'#60a5fa'}}>●</b> Proyectado</span><span style={{opacity:.7}}>Hora NY</span>
       </div>
     </div>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',margin:'0 8px',border:'1px solid #284465',borderBottom:0,borderRadius:'8px 8px 0 0',overflow:'hidden',flexShrink:0}}>
-      {['LUN','MAR','MIÉ','JUE','VIE','SÁB','DOM'].map((day,i)=><div key={day} style={{textAlign:'center',padding:'5px 0',fontSize:11,fontWeight:850,color:i>=5?'#8b9bb2':'#cbd5e1',background:i>=5?'#0a1829':'#10243a',borderRight:i===6?0:'1px solid #284465'}}>{day}</div>)}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',margin:'0 8px',border:'1px solid #284465',borderBottom:0,borderRadius:'8px 8px 0 0',overflow:'hidden',flexShrink:0}}>
+      {['LUN','MAR','MIÉ','JUE','VIE'].map((day,i)=><div key={day} style={{textAlign:'center',padding:'5px 0',fontSize:11,fontWeight:850,color:'#cbd5e1',background:'#10243a',borderRight:i===4?0:'1px solid #284465'}}>{day}</div>)}
     </div>
-    <div aria-label={monthTitle} style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',gridTemplateRows:`repeat(${weekCount},minmax(0,1fr))`,flex:1,minHeight:0,margin:'0 8px 8px',border:'1px solid #284465',borderRadius:'0 0 8px 8px',overflow:'hidden'}}>
+    <div aria-label={monthTitle} style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gridTemplateRows:`repeat(${weekCount},minmax(0,1fr))`,flex:1,minHeight:0,margin:'0 8px 8px',border:'1px solid #284465',borderRadius:'0 0 8px 8px',overflow:'hidden'}}>
       {cells.map((cell,index)=>{
-        // Other-month dates are shown as muted placeholders, not duplicated trades.
-        const entries=cell.inMonth&&!loading?(byDay.get(cell.key)||[]):[];
-        const isToday=cell.inMonth&&cell.key===today;
-        return <div key={cell.key} data-calendar-day={cell.inMonth?cell.key:undefined} style={{display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden',borderRight:index%7===6?0:'1px solid #284465',borderBottom:index>=cells.length-7?0:'1px solid #284465',background:!cell.inMonth?'#071320':cell.weekend?'#081727':'#0c1e32',boxShadow:isToday?'inset 0 0 0 1px #60a5fa':'none',padding:3,boxSizing:'border-box'}}>
-          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:3,flexShrink:0,padding:'1px 3px 3px',fontSize:12,fontWeight:900,color:!cell.inMonth?'#4b6079':isToday?'#93c5fd':'#e2e8f0'}}>
-            <span style={{background:isToday?'#245caa':'transparent',borderRadius:5,padding:'0 3px'}}>{cell.day}{isToday?' · HOY':''}</span>{entries.length>0&&<span style={{fontWeight:700,fontSize:9,color:'#9eb4cd'}}>{entries.length} {entries.length===1?'trade':'trades'}</span>}
-          </div>
+        // Closed dates are non-interactive slots, preserving weekday alignment.
+        const usable=cell.inMonth&&!cell.closed;
+        const entries=usable&&!loading?(byDay.get(cell.key)||[]):[];
+        const isToday=usable&&cell.key===today;
+        return <div key={cell.key} data-calendar-day={usable?cell.key:undefined} data-market-closed={cell.inMonth&&cell.closed?cell.key:undefined} style={{display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden',borderRight:index%5===4?0:'1px solid #284465',borderBottom:index>=cells.length-5?0:'1px solid #284465',background:usable?'#0c1e32':'#071320',boxShadow:isToday?'inset 0 0 0 1px #60a5fa':'none',padding:3,boxSizing:'border-box'}}>
+          {cell.inMonth&&<div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:3,flexShrink:0,padding:'1px 3px 3px',fontSize:12,fontWeight:900,color:!usable?'#687d93':isToday?'#93c5fd':'#e2e8f0'}}>
+            <span style={{background:isToday?'#245caa':'transparent',borderRadius:5,padding:'0 3px'}}>{cell.day}{isToday?' · HOY':''}{cell.earlyClose&&<span style={{fontSize:9,color:'#fbbf24',marginLeft:4}}>CIERRE 1 PM</span>}</span>{entries.length>0&&<span style={{fontWeight:700,fontSize:9,color:'#9eb4cd'}}>{entries.length} {entries.length===1?'trade':'trades'}</span>}
+          </div>}
+          {cell.inMonth&&cell.closed&&<div style={{flex:1,display:'grid',placeItems:'center',fontSize:11,fontWeight:800,color:'#71869c',textAlign:'center'}}>Mercado cerrado</div>}
           {entries.length>0&&<div aria-label={`${entries.length} trades de este día`} style={{display:'flex',flexDirection:'column',gap:3,minHeight:0,flex:1,overflowY:'auto',overflowX:'hidden',overscrollBehavior:'contain',scrollbarWidth:'thin'}}>
             {entries.map(entry=>{
               const isProjected=entry.kind==='projected';
@@ -888,21 +911,21 @@ function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,str
   </div>;
 }
 
-function projectionRows(p:CapitalPlan,start:number,b:number,h:number,seed:number,skip:number[]=[]):ProjectedTrade[]{
+function projectionRows(p:CapitalPlan,start:number,b:number,h:number,seed:number,skip:number[]=[],calendarVersion:1|2=2):ProjectedTrade[]{
  const rows:ProjectedTrade[]=[]; const daily=Math.max(1,Math.min(20,Math.round(p.daily))); const ny=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}); const parts=ny.formatToParts(new Date(start)); const get=(k:string)=>Number(parts.find(x=>x.type===k)?.value); let day=Date.UTC(get('year'),get('month')-1,get('day')); const excluded=new Set(skip); let n=0;
  const offset=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',timeZoneName:'shortOffset'});
- for(let d=0;d<36525&&rows.length<10000&&b>0&&b<p.goal;d++,day+=86400000){const weekday=new Date(day).getUTCDay();if(weekday===0||weekday===6)continue;const zone=offset.formatToParts(new Date(day+16*3600000)).find(x=>x.type==='timeZoneName')?.value||'GMT-5';const hours=Number(zone.replace('GMT',''))||-5;
- for(let i=0;i<daily&&b>0&&b<p.goal&&rows.length<10000;i++){const at=day+(9.75-hours)*3600000+Math.floor(i*360/daily)*60000;if(at<=start||excluded.has(at))continue;const index=Math.floor(at/60000);const hash=(Math.imul(index^seed,1597334677)>>>0)/4294967296;const win=hash<p.win/100;const investment=planSize(p,b,h);if(investment<=0)return rows;const result=win?p.tp:-p.sl;b=Math.max(0,b+investment*(result-p.cost)/100);h=Math.max(h,b);rows.push({at,investment,result,balance:b,type:((Math.imul((index^seed^0x6d2b79f5),0x45d9f3b)>>>0)/4294967296<0.5?'CALL':'PUT')});n++;}}
+ for(let d=0;d<36525&&rows.length<10000&&b>0&&b<p.goal;d++,day+=86400000){const tradingDate=new Date(day);const weekday=tradingDate.getUTCDay();if(weekday===0||weekday===6||(calendarVersion===2&&!journalMarketTradingDay(tradingDate)))continue;const earlyClose=calendarVersion===2&&journalMarketEarlyClose(tradingDate);const zone=offset.formatToParts(new Date(day+16*3600000)).find(x=>x.type==='timeZoneName')?.value||'GMT-5';const hours=Number(zone.replace('GMT',''))||-5;
+ for(let i=0;i<daily&&b>0&&b<p.goal&&rows.length<10000;i++){const minutesAfterOpen=Math.floor(i*360/daily);if(earlyClose&&585+minutesAfterOpen>=780)continue;const at=day+(9.75-hours)*3600000+minutesAfterOpen*60000;if(at<=start||excluded.has(at))continue;const index=Math.floor(at/60000);const hash=(Math.imul(index^seed,1597334677)>>>0)/4294967296;const win=hash<p.win/100;const investment=planSize(p,b,h);if(investment<=0)return rows;const result=win?p.tp:-p.sl;b=Math.max(0,b+investment*(result-p.cost)/100);h=Math.max(h,b);rows.push({at,investment,result,balance:b,type:((Math.imul((index^seed^0x6d2b79f5),0x45d9f3b)>>>0)/4294967296<0.5?'CALL':'PUT')});n++;}}
  return rows;
 }
-function makeBaseline(p:CapitalPlan){const {baseline,consumed,active,scenarioSeed,scenarioAt,...config}=p;return {at:scenarioAt??Date.now(),seed:scenarioSeed??Math.floor(Math.random()*2147483647),config,balance:p.balance,peak:p.peak};}
+function makeBaseline(p:CapitalPlan){const {baseline,consumed,active,scenarioSeed,scenarioAt,...config}=p;return {at:scenarioAt??Date.now(),seed:scenarioSeed??Math.floor(Math.random()*2147483647),config,balance:p.balance,peak:p.peak,calendarVersion:2 as const};}
 function RacePanel({p,real,now}:{p:CapitalPlan;real:LiveTrade[];now:number}){
- const base=p.baseline;const original=useMemo(()=>base?projectionRows({...base.config,active:true},base.at,base.balance,base.peak,base.seed):[],[base]);const future=useMemo(()=>base?projectionRows(p,now,p.balance,p.peak,base.seed,p.consumed):[],[p,now,base]);
+ const base=p.baseline;const original=useMemo(()=>base?projectionRows({...base.config,active:true},base.at,base.balance,base.peak,base.seed,[],base.calendarVersion===2?2:1):[],[base]);const future=useMemo(()=>base?projectionRows(p,now,p.balance,p.peak,base.seed,p.consumed):[],[p,now,base]);
  if(!base)return <div>Activa la referencia del plan para iniciar la comparación.</div>;
  const past=real.filter(t=>t.balance_after_trade!=null&&Date.parse(t.created_at)>=base.at&&Date.parse(t.created_at)<=now).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));const expected=original.filter(r=>r.at<=now).slice(-1)[0]?.balance??base.balance;const end=original.slice(-1)[0];const finish=future.slice(-1)[0];const target=end&&end.balance>=base.config.goal?end.at:null;const updated=p.balance>=p.goal?now:finish&&finish.balance>=p.goal?finish.at:null;const diff=p.balance-expected;const money=(v:number)=>v.toLocaleString('en-US',{style:'currency',currency:'USD'});const date=(v:number|null)=>v?new Date(v).toLocaleDateString('en-US',{timeZone:'America/New_York'}):'No alcanzada en simulación';const timePct=target?Math.max(0,Math.min(100,(now-base.at)/(target-base.at)*100)):0;const equivalent=original.find(r=>r.balance>=p.balance);const eq=target&&equivalent?Math.max(0,Math.min(100,(equivalent.at-base.at)/(target-base.at)*100)):0;
  const last=Math.max(now+86400000,end?.at??0,finish?.at??0);const max=Math.max(1,p.goal,base.config.goal,p.balance,...original.map(r=>r.balance),...future.map(r=>r.balance),...past.map(t=>Number(t.balance_after_trade)));const x=(t:number)=>110+680*(t-base.at)/Math.max(1,last-base.at);const y=(b:number)=>260-230*b/max;const line=(a:{at:number;balance:number}[])=>a.map(r=>`${x(r.at)},${y(r.balance)}`).join(' ');const start={at:base.at,balance:base.balance};const actual=[start,...past.map(t=>({at:Date.parse(t.created_at),balance:Number(t.balance_after_trade)})),{at:now,balance:p.balance}];
  const bar=(label:string,v:number,color:string)=><div style={{margin:'8px 0'}}>{label}: {v.toFixed(2)}%<div style={{height:9,background:'#24374c',borderRadius:8}}><div style={{height:9,width:`${Math.max(0,Math.min(100,v))}%`,background:color,borderRadius:8}}/></div></div>;
- return <div style={{background:'#081b30',border:'1px solid #284465',borderRadius:12,padding:16}}><h3>TIEMPO VS. CAPITAL · PLAN ORIGINAL Y ACTUAL</h3><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:12}}><div>Esperado hoy<br/><b>{money(expected)}</b></div><div>Saldo real<br/><b>{money(p.balance)}</b></div><div style={{color:diff>=0?'#4ade80':'#f87171'}}>Diferencia<br/><b>{money(diff)}</b></div><div>Fecha original<br/><b>{date(target)}</b></div><div>Fecha recalculada<br/><b>{date(updated)}</b></div><div>Adelanto / atraso<br/><b>{target&&updated?Math.round((target-updated)/86400000)+' días (positivo = adelanto)':'Sin estimación'}</b></div></div>{bar('Capital esperado / meta original',expected/base.config.goal*100,'#60a5fa')}{bar('Capital real / meta original',p.balance/base.config.goal*100,'#4ade80')}{bar('Tiempo transcurrido',timePct,'#60a5fa')}{bar('Tiempo equivalente al capital (primer cruce)',p.balance>=base.config.goal?100:eq,'#4ade80')}<svg viewBox="0 0 810 300" style={{width:'100%',height:300}}>{[0,.25,.5,.75,1].map(v=><g key={v}><line x1="110" x2="790" y1={y(max*v)} y2={y(max*v)} stroke="#355475"/><text x="105" y={y(max*v)+4} textAnchor="end" fill="#cbd5e1" fontSize="12">{money(max*v)}</text></g>)}{[0,.25,.5,.75,1].map(v=><text key={v} x={110+680*v} y="285" textAnchor="middle" fill="#cbd5e1" fontSize="11">{date(base.at+(last-base.at)*v)}</text>)}<polyline points={line([start,...original])} fill="none" stroke="#60a5fa" strokeWidth="2"/><polyline points={line(actual)} fill="none" stroke="#4ade80" strokeWidth="3"/><polyline points={line([{at:now,balance:p.balance},...future])} fill="none" stroke="#4ade80" strokeDasharray="5 4" strokeWidth="2"/><line x1={x(now)} x2={x(now)} y1="15" y2="260" stroke="#fbbf24" strokeDasharray="3 3"/><text x={x(now)} y="12" fill="#fbbf24" fontSize="11">HOY</text>{actual.map((r,i)=><circle key={i} cx={x(r.at)} cy={y(r.balance)} r="3" fill="#4ade80"><title>{date(r.at)} · {money(r.balance)}</title></circle>)}</svg><small>Azul: referencia original · Verde: real · Verde punteado: futuro simulado. Horarios ilustrativos NY, lunes a viernes; no incluye feriados. Máximo 10,000 trades por escenario. No son señales de mercado.</small></div>;
+ return <div style={{background:'#081b30',border:'1px solid #284465',borderRadius:12,padding:16}}><h3>TIEMPO VS. CAPITAL · PLAN ORIGINAL Y ACTUAL</h3><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:12}}><div>Esperado hoy<br/><b>{money(expected)}</b></div><div>Saldo real<br/><b>{money(p.balance)}</b></div><div style={{color:diff>=0?'#4ade80':'#f87171'}}>Diferencia<br/><b>{money(diff)}</b></div><div>Fecha original<br/><b>{date(target)}</b></div><div>Fecha recalculada<br/><b>{date(updated)}</b></div><div>Adelanto / atraso<br/><b>{target&&updated?Math.round((target-updated)/86400000)+' días (positivo = adelanto)':'Sin estimación'}</b></div></div>{bar('Capital esperado / meta original',expected/base.config.goal*100,'#60a5fa')}{bar('Capital real / meta original',p.balance/base.config.goal*100,'#4ade80')}{bar('Tiempo transcurrido',timePct,'#60a5fa')}{bar('Tiempo equivalente al capital (primer cruce)',p.balance>=base.config.goal?100:eq,'#4ade80')}<svg viewBox="0 0 810 300" style={{width:'100%',height:300}}>{[0,.25,.5,.75,1].map(v=><g key={v}><line x1="110" x2="790" y1={y(max*v)} y2={y(max*v)} stroke="#355475"/><text x="105" y={y(max*v)+4} textAnchor="end" fill="#cbd5e1" fontSize="12">{money(max*v)}</text></g>)}{[0,.25,.5,.75,1].map(v=><text key={v} x={110+680*v} y="285" textAnchor="middle" fill="#cbd5e1" fontSize="11">{date(base.at+(last-base.at)*v)}</text>)}<polyline points={line([start,...original])} fill="none" stroke="#60a5fa" strokeWidth="2"/><polyline points={line(actual)} fill="none" stroke="#4ade80" strokeWidth="3"/><polyline points={line([{at:now,balance:p.balance},...future])} fill="none" stroke="#4ade80" strokeDasharray="5 4" strokeWidth="2"/><line x1={x(now)} x2={x(now)} y1="15" y2="260" stroke="#fbbf24" strokeDasharray="3 3"/><text x={x(now)} y="12" fill="#fbbf24" fontSize="11">HOY</text>{actual.map((r,i)=><circle key={i} cx={x(r.at)} cy={y(r.balance)} r="3" fill="#4ade80"><title>{date(r.at)} · {money(r.balance)}</title></circle>)}</svg><small>Azul: referencia original · Verde: real · Verde punteado: futuro simulado. Horarios ilustrativos NY: las proyecciones actuales respetan jornadas bursátiles y cierres programados. {base.calendarVersion!==2?'Se conserva la referencia original de los planes anteriores al ajuste del calendario. ':''}Máximo 10,000 trades por escenario. No son señales de mercado.</small></div>;
 }
 function planSize(p:CapitalPlan,b:number,h:number){const f=p.exposure/100;let x=b*f;if(p.mode==='fixed')x=p.initial*f;if(p.mode==='protected')x=b<h*f?b*f:h*f;if(p.mode==='limited')x=Math.min(h*f,b*Math.max(p.limit,p.exposure)/100);if(p.mode==='decreasing'){let pct=p.exposure;for(const t of [...p.tiers].sort((a,b)=>a.at-b.at))if(h>=t.at)pct=Math.min(pct,t.pct);x=b*pct/100;}return Math.max(0,Math.min(b,x));}
 function adjustedPlanReturn(p:CapitalPlan,raw:string):number|null {const closing=Number(raw.replace(/,/g,''));const investment=planSize(p,p.balance,p.peak);if(!raw.trim()||!Number.isFinite(closing)||closing<0||!Number.isFinite(investment)||investment<=0)return null;const pct=(closing-p.balance)/investment*100;return Number.isFinite(pct)?Number(pct.toFixed(6)):null;}
