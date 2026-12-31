@@ -744,6 +744,150 @@ function PortalIcon({ name, size = 20 }: { name: PortalIconName; size?: number }
 const planDefaults={initial:5000,balance:5000,goal:1000000,peak:5000,win:65,tp:12,sl:15,exposure:10,limit:55,daily:3,cost:.3,dayStart:5000,done:0,dayLoss:3,mode:'decreasing',tiers:[{at:25000,pct:7.5},{at:50000,pct:5},{at:100000,pct:3},{at:250000,pct:2},{at:500000,pct:1}]};
 type CapitalPlan = typeof planDefaults & {active:boolean; baseline?: {at:number; seed:number; config:typeof planDefaults; balance:number; peak:number}; consumed?:number[]; scenarioSeed?:number; scenarioAt?:number};
 type ProjectedTrade={at:number; investment:number; result:number; balance:number; type:TradeOptionType};
+type JournalCalendarEntry =
+  | {kind:'real';key:string;at:number;number:number;trade:LiveTrade}
+  | {kind:'projected';key:string;at:number;number:number;trade:ProjectedTrade};
+
+const journalNYDateFormat = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+const journalNYTimeFormat = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',hour12:true});
+function journalNYDateKey(at:number):string{
+  if(!Number.isFinite(at))return '';
+  const parts=journalNYDateFormat.formatToParts(new Date(at));
+  const part=(name:string)=>parts.find(p=>p.type===name)?.value||'';
+  return part('year')+'-'+part('month')+'-'+part('day');
+}
+function journalMonthIndex(at:number):number{
+  const [year,month]=journalNYDateKey(at).split('-').map(Number);
+  return year*12+month-1;
+}
+function journalMonthCells(monthIndex:number){
+  const year=Math.floor(monthIndex/12),month=monthIndex-year*12;
+  const first=new Date(Date.UTC(year,month,1));
+  const firstColumn=(first.getUTCDay()+6)%7;
+  const totalDays=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+  const weekCount=Math.ceil((firstColumn+totalDays)/7);
+  const cells=Array.from({length:weekCount*7},(_,i)=>{
+    const date=new Date(Date.UTC(year,month,1-firstColumn+i));
+    return {key:date.toISOString().slice(0,10),day:date.getUTCDate(),inMonth:date.getUTCMonth()===month,weekend:i%7>=5};
+  });
+  return {first,weekCount,cells};
+}
+function journalCalendarEntries(trades:LiveTrade[],projected:ProjectedTrade[]){
+  const entries:JournalCalendarEntry[]=[
+    ...trades.map((trade,index):JournalCalendarEntry=>({kind:'real',key:'real:'+trade.id,at:Date.parse(trade.created_at),number:trades.length-index,trade})),
+    ...projected.slice(0,1000).map((trade,index):JournalCalendarEntry=>({kind:'projected',key:'projected:'+trade.at,at:trade.at,number:trades.length+index+1,trade}))
+  ];
+  const byDay=new Map<string,JournalCalendarEntry[]>();
+  for(const entry of entries){
+    const date=journalNYDateKey(entry.at);
+    if(!date)continue;
+    const day=byDay.get(date)||[];
+    day.push(entry);byDay.set(date,day);
+  }
+  for(const day of byDay.values())day.sort((a,b)=>a.at-b.at||a.number-b.number);
+  return byDay;
+}
+
+function JournalHistorySwitch({calendar,onChange}:{calendar:boolean;onChange:(calendar:boolean)=>void}){
+  return <div role="group" aria-label="Presentación del historial" style={{display:'inline-flex',border:'1px solid #355475',borderRadius:8,overflow:'hidden',flexShrink:0,background:'#07172a'}}>
+    {([{label:'LISTA',value:false},{label:'CALENDARIO',value:true}]).map(option=><button key={option.label} type="button" aria-pressed={calendar===option.value} onClick={()=>onChange(option.value)} style={{border:0,borderRight:option.value?0:'1px solid #355475',background:calendar===option.value?'linear-gradient(180deg,#246fe8,#185ac6)':'transparent',color:calendar===option.value?'#fff':'#b8cbe0',fontWeight:900,fontFamily:'inherit',fontSize:11,padding:'7px 12px',cursor:'pointer',whiteSpace:'nowrap'}}>{option.label}</button>)}
+  </div>;
+}
+
+function MonthlyTradeCalendar({monthIndex,onMonthChange,now,trades,projected,strategyName,selectedSlot,showTradeForm,loading,top,right,onResize,onResizeKey,onMaximize,onList,onProjected,onDelete}:{
+  monthIndex:number;onMonthChange:(value:number)=>void;now:number;trades:LiveTrade[];projected:ProjectedTrade[];
+  strategyName:string;selectedSlot:number|null;showTradeForm:boolean;loading:boolean;top:number;right:number;
+  onResize:(e:any)=>void;onResizeKey:(e:any)=>void;onMaximize:()=>void;onList:()=>void;onProjected:(trade:ProjectedTrade)=>void;onDelete:(id:string)=>void;
+}){
+  const [detailId,setDetailId]=useState<string|null>(null);
+  const detail=detailId?trades.find(t=>t.id===detailId):null;
+  const detailNumber=detail?trades.length-trades.findIndex(t=>t.id===detail.id):0;
+  const {first,weekCount,cells}=useMemo(()=>journalMonthCells(monthIndex),[monthIndex]);
+  const byDay=useMemo(()=>journalCalendarEntries(trades,projected),[trades,projected]);
+  const today=journalNYDateKey(now);
+  const monthTitle=new Intl.DateTimeFormat('es-ES',{timeZone:'UTC',month:'long',year:'numeric'}).format(first);
+  const monthEntries=cells.filter(cell=>cell.inMonth).flatMap(cell=>byDay.get(cell.key)||[]);
+  const realCount=monthEntries.filter(entry=>entry.kind==='real').length;
+  const projectedCount=monthEntries.length-realCount;
+  const navStyle={border:'1px solid #355475',background:'#10243a',color:'#fff',padding:'5px 10px',borderRadius:7,fontWeight:850,fontSize:12,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap' as const};
+  const statusColor=(result:number)=>result>0?'#4ade80':result<0?'#f87171':'#cbd5e1';
+  const realStatus=(result:number)=>result>0?'Exitoso':result<0?'No exitoso':'Neutral';
+  const fullDate=(at:number)=>new Date(at).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})+' NY';
+  return <div aria-label="Calendario mensual de trades" style={{position:'absolute',top:`clamp(0px, ${Math.max(0,top)}px, max(0px, calc(100% - 360px)))`,left:0,right,bottom:0,zIndex:5,border:'1px solid #284465',borderRadius:14,background:'#061729',boxShadow:'0 -8px 26px rgba(0,0,0,.25)',display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden'}}>
+    <div role="separator" aria-orientation="horizontal" aria-label="Arrastra para ampliar o reducir el calendario" tabIndex={0} onPointerDown={onResize} onKeyDown={onResizeKey} onDoubleClick={onMaximize} title="Arrastra hacia arriba o abajo · doble clic para ampliar" style={{height:12,flex:'0 0 12px',cursor:'ns-resize',touchAction:'none',display:'grid',placeItems:'center',userSelect:'none'}}><div style={{width:76,height:4,borderRadius:999,background:'rgba(96,165,250,.60)'}}/></div>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6,padding:'4px 12px 9px',flexShrink:0}}>
+      <div style={{display:'flex',alignItems:'baseline',flexWrap:'wrap',gap:8}}><b style={{fontSize:14}}>TRADES RECIENTES</b><span style={{color:'#94a3b8',fontSize:11}}>{loading?'Cargando…':`${formatPortalNumber(realCount)} reales · ${formatPortalNumber(projectedCount)} proyectados${projected.length>1000?' · Límite de 1,000 proyecciones':''}`}</span></div>
+      <div style={{display:'flex',alignItems:'center',gap:7,flexWrap:'wrap'}}>
+        <button type="button" style={navStyle} onClick={onMaximize} title="Ampliar calendario al máximo">Ampliar</button>
+        <JournalHistorySwitch calendar={true} onChange={calendar=>{if(!calendar)onList();}}/>
+      </div>
+    </div>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8,padding:'6px 12px 9px',borderTop:'1px solid rgba(96,165,250,.13)',flexShrink:0}}>
+      <div style={{display:'flex',alignItems:'center',gap:6}}>
+        <button type="button" aria-label="Mes anterior" onClick={()=>onMonthChange(monthIndex-1)} style={{...navStyle,fontSize:16,padding:'1px 11px'}}>‹</button>
+        <div aria-live="polite" style={{fontSize:18,fontWeight:950,minWidth:170,textAlign:'center',textTransform:'capitalize'}}>{monthTitle}</div>
+        <button type="button" aria-label="Mes siguiente" onClick={()=>onMonthChange(monthIndex+1)} style={{...navStyle,fontSize:16,padding:'1px 11px'}}>›</button>
+        <button type="button" onClick={()=>onMonthChange(journalMonthIndex(now))} style={navStyle}>Hoy</button>
+      </div>
+      <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:10,fontSize:11,color:'#b8cbe0'}}>
+        <span><b style={{color:'#4ade80'}}>●</b> Real exitoso</span><span><b style={{color:'#f87171'}}>●</b> Real no exitoso</span><span><b style={{color:'#60a5fa'}}>●</b> Proyectado</span><span style={{opacity:.7}}>Hora NY</span>
+      </div>
+    </div>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',margin:'0 8px',border:'1px solid #284465',borderBottom:0,borderRadius:'8px 8px 0 0',overflow:'hidden',flexShrink:0}}>
+      {['LUN','MAR','MIÉ','JUE','VIE','SÁB','DOM'].map((day,i)=><div key={day} style={{textAlign:'center',padding:'5px 0',fontSize:11,fontWeight:850,color:i>=5?'#8b9bb2':'#cbd5e1',background:i>=5?'#0a1829':'#10243a',borderRight:i===6?0:'1px solid #284465'}}>{day}</div>)}
+    </div>
+    <div aria-label={monthTitle} style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',gridTemplateRows:`repeat(${weekCount},minmax(0,1fr))`,flex:1,minHeight:0,margin:'0 8px 8px',border:'1px solid #284465',borderRadius:'0 0 8px 8px',overflow:'hidden'}}>
+      {cells.map((cell,index)=>{
+        // Other-month dates are shown as muted placeholders, not duplicated trades.
+        const entries=cell.inMonth&&!loading?(byDay.get(cell.key)||[]):[];
+        const isToday=cell.inMonth&&cell.key===today;
+        return <div key={cell.key} data-calendar-day={cell.inMonth?cell.key:undefined} style={{display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden',borderRight:index%7===6?0:'1px solid #284465',borderBottom:index>=cells.length-7?0:'1px solid #284465',background:!cell.inMonth?'#071320':cell.weekend?'#081727':'#0c1e32',boxShadow:isToday?'inset 0 0 0 1px #60a5fa':'none',padding:3,boxSizing:'border-box'}}>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:3,flexShrink:0,padding:'1px 3px 3px',fontSize:12,fontWeight:900,color:!cell.inMonth?'#4b6079':isToday?'#93c5fd':'#e2e8f0'}}>
+            <span style={{background:isToday?'#245caa':'transparent',borderRadius:5,padding:'0 3px'}}>{cell.day}{isToday?' · HOY':''}</span>{entries.length>0&&<span style={{fontWeight:700,fontSize:9,color:'#9eb4cd'}}>{entries.length} {entries.length===1?'trade':'trades'}</span>}
+          </div>
+          {entries.length>0&&<div aria-label={`${entries.length} trades de este día`} style={{display:'flex',flexDirection:'column',gap:3,minHeight:0,flex:1,overflowY:'auto',overflowX:'hidden',overscrollBehavior:'contain',scrollbarWidth:'thin'}}>
+            {entries.map(entry=>{
+              const isProjected=entry.kind==='projected';
+              const result=entry.kind==='projected'?entry.trade.result:Number(entry.trade.result_pct);
+              const type=entry.kind==='projected'?entry.trade.type:entry.trade.option_type;
+              const ticker=entry.kind==='projected'?'SIM':entry.trade.ticker;
+              const strategy=entry.kind==='projected'?strategyName:entry.trade.strategy;
+              const selected=isProjected&&showTradeForm&&selectedSlot===entry.at;
+              const status=isProjected?(selected?'EDITANDO':'PROYECTADO'):realStatus(result);
+              const date=fullDate(entry.at);
+              const line=entry.kind==='projected'?`${formatPortalMoney(entry.trade.investment)} → ${formatPortalMoney(entry.trade.balance)}`:strategy;
+              const accent=isProjected?'#60a5fa':statusColor(result);
+              const title=`Trade #${entry.number} · ${date} · ${ticker} ${type} · ${strategy} · ${tradePct(result)} · ${status}`+(isProjected?' · '+line:'');
+              return <button key={entry.key} type="button" title={title} aria-label={title} aria-pressed={isProjected?selected:undefined} onClick={()=>{if(entry.kind==='projected'){setDetailId(null);onProjected(entry.trade);}else setDetailId(entry.trade.id);}} style={{fontFamily:'inherit',width:'100%',textAlign:'left',border:`1px solid ${selected?'#60a5fa':isProjected?'#294b72':'transparent'}`,borderLeft:`3px solid ${accent}`,borderRadius:5,background:selected?'#214d79':isProjected?'#122b45':result>0?'#0d302d':result<0?'#35232d':'#182a3b',color:'#e2e8f0',boxShadow:selected?'inset 0 0 0 1px #60a5fa':'none',padding:'3px 4px',fontSize:10,lineHeight:1.13,display:'grid',gap:2,cursor:'pointer',flexShrink:0,boxSizing:'border-box',minWidth:0}}>
+                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:3,minWidth:0}}><span style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>#{formatPortalNumber(entry.number)} · {journalNYTimeFormat.format(new Date(entry.at))}</span><b style={{fontSize:11,color:statusColor(result),flexShrink:0,whiteSpace:'nowrap'}}>{tradePct(result)}</b></div>
+                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:3,minWidth:0}}><b style={{fontSize:11,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{ticker} <span style={{color:type==='CALL'?'#4ade80':'#f87171'}}>{type}</span></b><span style={{fontSize:9,fontWeight:800,color:isProjected?'#93c5fd':statusColor(result),whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{status}</span></div>
+                <div style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',fontSize:10,color:isProjected?'#c7dcf5':'#a9bfce'}}>{line}</div>
+              </button>;
+            })}
+          </div>}
+        </div>;
+      })}
+    </div>
+    {detail&&<div onMouseDown={e=>{if(e.target===e.currentTarget)setDetailId(null);}} style={{position:'fixed',inset:0,zIndex:10030,background:'rgba(0,0,0,.72)',display:'grid',placeItems:'center',padding:20}}>
+      <div role="dialog" aria-modal="true" aria-label="Detalle del trade real" style={{width:'min(440px,94vw)',maxWidth:'100%',boxSizing:'border-box',background:'#0b172a',color:'#fff',border:'1px solid #355475',borderRadius:14,padding:22,boxShadow:'0 16px 60px #0008'}}>
+        <h2 style={{margin:'0 0 12px',fontSize:22}}>Trade #{formatPortalNumber(detailNumber)} · {detail.ticker}</h2>
+        <div style={{display:'grid',gap:9,fontSize:15}}>
+          <div>Fecha / hora: <b>{fullDate(Date.parse(detail.created_at))}</b></div>
+          <div>Tipo: <b style={{color:detail.option_type==='CALL'?'#4ade80':'#f87171'}}>{detail.option_type}</b></div>
+          <div>Estrategia: <b>{detail.strategy}</b></div>
+          <div>Resultado: <b style={{color:statusColor(Number(detail.result_pct))}}>{tradePct(Number(detail.result_pct))}</b></div>
+          <div>Estado: <b style={{color:statusColor(Number(detail.result_pct))}}>{realStatus(Number(detail.result_pct))}</b></div>
+          {detail.balance_after_trade!=null&&Number.isFinite(Number(detail.balance_after_trade))&&<div>Saldo después del trade: <b>{formatPortalMoney(Number(detail.balance_after_trade))}</b></div>}
+        </div>
+        <div style={{display:'flex',justifyContent:'space-between',gap:10,marginTop:20}}>
+          <button type="button" className="btn btn-secondary" style={{color:'#f87171'}} onClick={()=>{setDetailId(null);onDelete(detail.id);}}>Eliminar trade</button>
+          <button type="button" className="btn btn-secondary" onClick={()=>setDetailId(null)}>Cerrar</button>
+        </div>
+      </div>
+    </div>}
+  </div>;
+}
+
 function projectionRows(p:CapitalPlan,start:number,b:number,h:number,seed:number,skip:number[]=[]):ProjectedTrade[]{
  const rows:ProjectedTrade[]=[]; const daily=Math.max(1,Math.min(20,Math.round(p.daily))); const ny=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}); const parts=ny.formatToParts(new Date(start)); const get=(k:string)=>Number(parts.find(x=>x.type===k)?.value); let day=Date.UTC(get('year'),get('month')-1,get('day')); const excluded=new Set(skip); let n=0;
  const offset=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',timeZoneName:'shortOffset'});
@@ -939,6 +1083,12 @@ export default function DashboardPage() {
     }catch(e:any){setPlanNotice('No se guardó MI PLAN: '+(e.message||''));return false;}finally{planLock.current=false;setPlanBusy(false);}
   }
   const [personalTradeJournal, setPersonalTradeJournal] = useState(false);
+  const [journalHistoryCalendar,setJournalHistoryCalendar]=useState(false);
+  const [journalCalendarMonth,setJournalCalendarMonth]=useState(()=>journalMonthIndex(Date.now()));
+  const [journalCalendarTop,setJournalCalendarTop]=useState(0);
+  const journalCalendarHostRef=useRef<HTMLDivElement|null>(null);
+  const journalCalendarActive=personalTradeJournal&&journalHistoryCalendar;
+
   const [portalConfirm, setPortalConfirm] = useState<null | { type: 'deleteTrade'; tradeId: string } | { type: 'clearChat' }>(null);
   const [portalConfirmWorking, setPortalConfirmWorking] = useState(false);
   const [educationalTradeCount, setEducationalTradeCount] = useState('1000');
@@ -1370,6 +1520,45 @@ useEffect(()=>{
     const ratio = gross > 0 ? (totalGains / gross) * 100 : 0;
     return { totalGains, totalLosses, net, ratio };
   }, [capitalSimulation.rows]);
+
+  function openProjectedJournalTrade(r:ProjectedTrade){
+    setSelectedSlot(r.at);
+    setTradeForm(v=>({...v,ticker:'',optionType:r.type,resultPct:''}));
+    setTradeClosingBalance('');
+    setShowTradeForm(true);
+  }
+
+  function beginJournalCalendarResize(e:any){
+    e.preventDefault();
+    const handle=e.currentTarget as HTMLDivElement;
+    const host=journalCalendarHostRef.current;
+    const panel=handle.parentElement;
+    if(!host||!panel)return;
+    handle.setPointerCapture(e.pointerId);
+    const startY=e.clientY;
+    const startTop=Math.max(0,panel.getBoundingClientRect().top-host.getBoundingClientRect().top);
+    const onMove=(event:PointerEvent)=>{
+      const maxTop=Math.max(0,host.clientHeight-360);
+      setJournalCalendarTop(Math.max(0,Math.min(maxTop,startTop+event.clientY-startY)));
+    };
+    const onEnd=()=>{
+      handle.removeEventListener('pointermove',onMove);
+      handle.removeEventListener('pointerup',onEnd);
+      handle.removeEventListener('pointercancel',onEnd);
+      handle.removeEventListener('lostpointercapture',onEnd);
+    };
+    handle.addEventListener('pointermove',onMove);
+    handle.addEventListener('pointerup',onEnd);
+    handle.addEventListener('pointercancel',onEnd);
+    handle.addEventListener('lostpointercapture',onEnd);
+  }
+
+  function journalCalendarResizeKey(e:any){
+    if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    const maxTop=Math.max(0,(journalCalendarHostRef.current?.clientHeight||0)-360);
+    setJournalCalendarTop(current=>e.key==='Home'?0:e.key==='End'?maxTop:Math.max(0,Math.min(maxTop,current+(e.key==='ArrowUp'?-36:36))));
+  }
 
   function beginStrategyPanelResize(e: any) {
     e.preventDefault();
@@ -2860,7 +3049,7 @@ return normalized;
                     {tradeJournalView!=='plan' && !personalTradeJournal && tradeJournalMode === 'EDUCATIONAL' ? <div style={{padding:12,marginBottom:12,border:'1px solid #166534',borderRadius:12,background:'#092b30'}}><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8,marginBottom:8}}><div style={{fontWeight:900}}>ESCENARIO EDUCATIVO · cálculo local instantáneo</div><button type="button" className="btn btn-secondary" onClick={()=>setEducationalSeed(prev=>(prev+1+Math.floor(Math.random()*4294967295))>>>0)} style={{padding:'8px 14px',fontSize:13,fontWeight:900,border:'1px solid #4ade80',color:'#86efac',background:'rgba(22,163,74,.18)'}}>↻ REGENERAR ESCENARIO</button></div><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:12}}>{[
                       ['TRADES (máx. 1000)',educationalTradeCount,setEducationalTradeCount,10,1000,10],['WIN RATE %',educationalWinRate,setEducationalWinRate,0,100,1]
                     ].map(([label,value,setter,min,max,step]:any)=><label key={label} style={{fontSize:11,fontWeight:800}}>{label}<strong style={{display:'block',fontSize:19}}>{value}</strong><input aria-label={label} type="range" min={min} max={max} step={step} value={value} onChange={e=>setter(e.target.value)} style={{width:'100%',accentColor:'#4ade80'}}/></label>)}</div><small>Regenera para obtener otra secuencia con el mismo número de trades y win rate; fechas y estrategias ficticias. No se guarda ni se modifica la base de datos. TP y SL se ajustan en el simulador de capital.</small></div> : null}
-                    {(tradeJournalView==='plan'||personalTradeJournal)&&<div role="status" style={{height:28,flexShrink:0,padding:4,color:'#fbbf24'}}>{planNotice||(planBusy?'Guardando MI PLAN…':!planReady?'Cargando MI PLAN…':'')}</div>}{tradeJournalView === 'plan' ? <fieldset disabled={!planReady} style={{border:0,padding:0,margin:0,minHeight:0,display:'flex',flex:1}}><MyCapitalPlan key={userEmail+':'+planStrategy} account={userEmail} saved={savedPlan} onSave={persistPlan} real={raceReal.filter(t=>(t.plan_strategy_id||'')===planStrategy)} now={raceNow}/></fieldset> : tradeJournalView === 'resumen' ? <div style={{flex:1,minHeight:0,display:'flex',flexDirection:'column'}}>{personalTradeJournal&&savedPlan?.active&&<div style={{padding:'7px 10px',marginBottom:8,border:'1px solid #355475',borderRadius:12,background:'#081b30'}}><div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}><b style={{color:'#4ade80',fontSize:13,maxWidth:75}}>MI PLAN ACTIVO</b><div style={{display:'grid',flex:'1 1 550px',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8}}>{[['PRÓXIMA COMPRA',planSize(savedPlan,savedPlan.balance,savedPlan.peak).toLocaleString('en-US',{style:'currency',currency:'USD'}),'#60a5fa'],['SALDO ACTUAL',savedPlan.balance.toLocaleString('en-US',{style:'currency',currency:'USD'}),'#fff'],['MÁXIMO HISTÓRICO',savedPlan.peak.toLocaleString('en-US',{style:'currency',currency:'USD'}),'#fff'],['DRAWDOWN',(100*(1-savedPlan.balance/Math.max(1,savedPlan.peak))).toFixed(2)+'%','#fbbf24']].map(([label,value,color])=><div key={label} style={{background:'#10243a',border:'1px solid #294765',borderRadius:9,padding:'6px 10px',display:'grid',gap:3}}><span style={{fontSize:12,fontWeight:800,opacity:.8}}>{label}</span><strong style={{fontSize:24,color,whiteSpace:'nowrap'}}>{value}</strong></div>)}</div><div style={{display:'flex',alignItems:'end',gap:8,flex:'0 1 310px'}}><label style={{display:'grid',gap:3,flex:1,minWidth:0,fontSize:13}}>Sincronizar saldo real ($)<input type="number" min="0" step=".01" value={tradeClosingBalance} onChange={e=>setTradeClosingBalance(e.target.value)} style={{background:'#07172a',color:'#fff',border:'1px solid #355475',borderRadius:7,padding:7,fontSize:16,fontWeight:400,width:'100%',boxSizing:'border-box'}}/></label><button className="btn btn-secondary" disabled={!tradeClosingBalance.trim()||!Number.isFinite(Number(tradeClosingBalance))||Number(tradeClosingBalance)<0} onClick={()=>setSyncConfirm(Number(tradeClosingBalance))}>Sincronizar</button></div></div>{syncConfirm!==null&&<div style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.72)',display:'flex',alignItems:'center',justifyContent:'center',padding:20}}><div role="dialog" aria-modal="true" aria-label="Confirmar sincronización" style={{width:420,maxWidth:'100%',background:'#0b192b',border:'1px solid #355475',borderRadius:14,padding:24,color:'#fff',boxShadow:'0 16px 60px #0008'}}><h3 style={{margin:'0 0 12px'}}>Confirmar sincronización</h3><p>¿Actualizar saldo de referencia sin registrar un trade?</p><p>Saldo actual: <b>{formatPortalMoney(savedPlan.balance)}</b></p><p>Nuevo saldo: <b style={{color:'#60a5fa'}}>{formatPortalMoney(syncConfirm)}</b></p><div style={{display:'flex',justifyContent:'flex-end',gap:10,marginTop:20}}><button className="btn btn-secondary" onClick={()=>setSyncConfirm(null)}>Cancelar</button><button className="btn" style={{background:'#2563eb',color:'#fff',borderRadius:8,padding:'10px 16px'}} disabled={planBusy} onClick={async()=>{if(await persistPlan({...savedPlan,balance:syncConfirm,peak:Math.max(savedPlan.peak,syncConfirm)})){setTradeClosingBalance('');setSyncConfirm(null);}}}>Confirmar</button></div></div></div>}</div>}
+                    {(tradeJournalView==='plan'||personalTradeJournal)&&<div role="status" style={{height:28,flexShrink:0,padding:4,color:'#fbbf24'}}>{planNotice||(planBusy?'Guardando MI PLAN…':!planReady?'Cargando MI PLAN…':'')}</div>}{tradeJournalView === 'plan' ? <fieldset disabled={!planReady} style={{border:0,padding:0,margin:0,minHeight:0,display:'flex',flex:1}}><MyCapitalPlan key={userEmail+':'+planStrategy} account={userEmail} saved={savedPlan} onSave={persistPlan} real={raceReal.filter(t=>(t.plan_strategy_id||'')===planStrategy)} now={raceNow}/></fieldset> : tradeJournalView === 'resumen' ? <div ref={journalCalendarHostRef} style={{flex:1,minHeight:0,display:'flex',flexDirection:'column',...(journalCalendarActive?{position:'relative' as const}:{})}}>{personalTradeJournal&&savedPlan?.active&&<div style={{padding:'7px 10px',marginBottom:8,border:'1px solid #355475',borderRadius:12,background:'#081b30'}}><div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}><b style={{color:'#4ade80',fontSize:13,maxWidth:75}}>MI PLAN ACTIVO</b><div style={{display:'grid',flex:'1 1 550px',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8}}>{[['PRÓXIMA COMPRA',planSize(savedPlan,savedPlan.balance,savedPlan.peak).toLocaleString('en-US',{style:'currency',currency:'USD'}),'#60a5fa'],['SALDO ACTUAL',savedPlan.balance.toLocaleString('en-US',{style:'currency',currency:'USD'}),'#fff'],['MÁXIMO HISTÓRICO',savedPlan.peak.toLocaleString('en-US',{style:'currency',currency:'USD'}),'#fff'],['DRAWDOWN',(100*(1-savedPlan.balance/Math.max(1,savedPlan.peak))).toFixed(2)+'%','#fbbf24']].map(([label,value,color])=><div key={label} style={{background:'#10243a',border:'1px solid #294765',borderRadius:9,padding:'6px 10px',display:'grid',gap:3}}><span style={{fontSize:12,fontWeight:800,opacity:.8}}>{label}</span><strong style={{fontSize:24,color,whiteSpace:'nowrap'}}>{value}</strong></div>)}</div><div style={{display:'flex',alignItems:'end',gap:8,flex:'0 1 310px'}}><label style={{display:'grid',gap:3,flex:1,minWidth:0,fontSize:13}}>Sincronizar saldo real ($)<input type="number" min="0" step=".01" value={tradeClosingBalance} onChange={e=>setTradeClosingBalance(e.target.value)} style={{background:'#07172a',color:'#fff',border:'1px solid #355475',borderRadius:7,padding:7,fontSize:16,fontWeight:400,width:'100%',boxSizing:'border-box'}}/></label><button className="btn btn-secondary" disabled={!tradeClosingBalance.trim()||!Number.isFinite(Number(tradeClosingBalance))||Number(tradeClosingBalance)<0} onClick={()=>setSyncConfirm(Number(tradeClosingBalance))}>Sincronizar</button></div></div>{syncConfirm!==null&&<div style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.72)',display:'flex',alignItems:'center',justifyContent:'center',padding:20}}><div role="dialog" aria-modal="true" aria-label="Confirmar sincronización" style={{width:420,maxWidth:'100%',background:'#0b192b',border:'1px solid #355475',borderRadius:14,padding:24,color:'#fff',boxShadow:'0 16px 60px #0008'}}><h3 style={{margin:'0 0 12px'}}>Confirmar sincronización</h3><p>¿Actualizar saldo de referencia sin registrar un trade?</p><p>Saldo actual: <b>{formatPortalMoney(savedPlan.balance)}</b></p><p>Nuevo saldo: <b style={{color:'#60a5fa'}}>{formatPortalMoney(syncConfirm)}</b></p><div style={{display:'flex',justifyContent:'flex-end',gap:10,marginTop:20}}><button className="btn btn-secondary" onClick={()=>setSyncConfirm(null)}>Cancelar</button><button className="btn" style={{background:'#2563eb',color:'#fff',borderRadius:8,padding:'10px 16px'}} disabled={planBusy} onClick={async()=>{if(await persistPlan({...savedPlan,balance:syncConfirm,peak:Math.max(savedPlan.peak,syncConfirm)})){setTradeClosingBalance('');setSyncConfirm(null);}}}>Confirmar</button></div></div></div>}</div>}
                     <div className="mj-metrics" style={{ display: 'grid', gridTemplateColumns: showTradeForm && (personalTradeJournal || isChatAdmin) ? 'repeat(5,minmax(0,1fr)) 350px' : 'repeat(6,minmax(0,1fr))', gap: showTradeForm && (personalTradeJournal || isChatAdmin) ? 12 : 9, marginBottom: 14 }}>
                       {[
                         ['TOTAL TRADES', formatPortalNumber(tradeStats.total), '#c084fc'], ['TRADES EXITOSOS', formatPortalNumber(tradeStats.winners), '#4ade80'], ['NO EXITOSOS', formatPortalNumber(tradeStats.losers), '#f87171'],
@@ -2877,13 +3066,13 @@ return normalized;
                           </div>
                         </div>
                         <div onPointerDown={beginStrategyPanelResize} title="Arrastra para cambiar el tamaño de las tablas" style={{height:12,flex:'0 0 12px',cursor:'ns-resize',touchAction:'none',display:'grid',placeItems:'center',userSelect:'none'}}><div style={{width:76,height:4,borderRadius:999,background:'rgba(96,165,250,.48)'}}/></div>
-                        <div className="mobile-wide-table mj-history mj-trades" style={{ border:'1px solid rgba(96,165,250,.15)', borderRadius:14, overflow:'hidden', background:'rgba(3,16,32,.72)', flex:1, minHeight:130, display:'flex', flexDirection:'column' }}>
-                          <div style={{ padding:'12px 14px', fontWeight:950, fontSize:15, display:'flex', justifyContent:'space-between', gap:10 }}><span>TRADES RECIENTES</span><span style={{fontSize:13,opacity:.7,fontWeight:750}}>{liveTrades.length} trades · desplaza para ver más</span></div>
+                        {!journalCalendarActive&&<div className="mobile-wide-table mj-history mj-trades" style={{ border:'1px solid rgba(96,165,250,.15)', borderRadius:14, overflow:'hidden', background:'rgba(3,16,32,.72)', flex:1, minHeight:130, display:'flex', flexDirection:'column' }}>
+                          <div style={{ padding:'12px 14px', fontWeight:950, fontSize:15, display:'flex', justifyContent:'space-between', gap:10 }}><span>TRADES RECIENTES</span>{personalTradeJournal?<div style={{display:'flex',alignItems:'center',justifyContent:'flex-end',flexWrap:'wrap',gap:9}}><span style={{fontSize:13,opacity:.7,fontWeight:750}}>{liveTrades.length} trades · desplaza para ver más</span><JournalHistorySwitch calendar={false} onChange={calendar=>{if(calendar){setJournalCalendarTop(0);setJournalHistoryCalendar(true);}}}/></div>:<span style={{fontSize:13,opacity:.7,fontWeight:750}}>{liveTrades.length} trades · desplaza para ver más</span>}</div>
                           <div style={{ display:'grid', gridTemplateColumns:'.32fr 1.45fr .55fr .6fr 1.2fr .65fr .75fr 32px', gap:8, padding:'10px 14px', fontSize:14, opacity:.78, fontWeight:850, background:'rgba(7,23,42,.96)' }}><span>#</span><span>Fecha / Hora</span><span>Ticker</span><span>Tipo</span><span>Estrategia</span><span>Resultado</span><span>Estado</span><span></span></div>
                           <div style={{flex:1,minHeight:0,overflowY:'auto',scrollbarGutter:'stable'}}>
-                          {personalTradeJournal&&projectedRows.length>0&&<div style={{background:'#10243a'}}><div style={{padding:'8px 14px',fontSize:12,fontWeight:850,color:'#93c5fd'}}>TRADES PROYECTADOS · {projectedRows.length} · no forman parte de las estadísticas{projectedRows.length>1000?' · Primeros 1,000 trades futuros visibles.':''}</div>{projectedRows.slice(0,1000).map((r,i)=>({r,number:liveTrades.length+i+1})).reverse().map(({r,number})=>{const selected=showTradeForm&&selectedSlot===r.at;return <button key={r.at} type="button" aria-pressed={selected} onClick={()=>{setSelectedSlot(r.at);setTradeForm(v=>({...v,ticker:'',optionType:r.type,resultPct:''}));setTradeClosingBalance('');setShowTradeForm(true);}} style={{display:'grid',gridTemplateColumns:'.32fr 1.45fr .55fr .6fr 1.2fr .65fr .75fr 32px',gap:8,alignItems:'center',width:'100%',boxSizing:'border-box',textAlign:'left',padding:'11px 14px',fontFamily:'inherit',fontSize:16,lineHeight:'inherit',background:selected?'#214d79':'transparent',color:'#e2e8f0',border:0,borderTop:'1px solid rgba(148,163,184,.10)',boxShadow:selected?'inset 0 0 0 2px #60a5fa':'none',cursor:'pointer'}}><span>{formatPortalNumber(number)}</span><span>{new Date(r.at).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})} NY</span><b>SIM</b><b style={{color:r.type==='CALL'?'#4ade80':'#f87171'}}>{r.type}</b><span>{formatPortalMoney(r.investment)} → {formatPortalMoney(r.balance)}</span><b style={{color:r.result>0?'#4ade80':'#f87171'}}>{tradePct(r.result)}</b><span style={{color:'#93c5fd'}}>{selected?'EDITANDO':'PROYECTADO'}</span><span>{selected?'✓':'↗'}</span></button>})}</div>}{tradeJournalLoading ? <div style={{padding:18,opacity:.7}}>Cargando bitácora...</div> : liveTrades.length ? liveTrades.map((trade, tradeIndex) => <div key={trade.id} style={{ display:'grid', gridTemplateColumns:'.32fr 1.45fr .55fr .6fr 1.2fr .65fr .75fr 32px', gap:8, alignItems:'center', padding:'11px 14px', borderTop:'1px solid rgba(148,163,184,.10)', fontSize:16 }}><span>{formatPortalNumber(liveTrades.length - tradeIndex)}</span><span>{new Date(trade.created_at).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})} NY</span><b>{trade.ticker}</b><b style={{color:trade.option_type==='CALL'?'#4ade80':'#f87171'}}>{trade.option_type}</b><span>{trade.strategy}</span><b style={{color:Number(trade.result_pct)>0?'#4ade80':'#f87171'}}>{tradePct(Number(trade.result_pct))}</b><span>{Number(trade.result_pct)>0?'🟢 Exitoso':Number(trade.result_pct)<0?'🔴 No exitoso':'Neutral'}</span>{(personalTradeJournal || (isChatAdmin && tradeJournalMode==='REAL'))?<button onClick={()=>deleteTradeJournalEntry(trade.id)} title="Eliminar" style={{background:'transparent',border:0,color:'#94a3b8',cursor:'pointer'}}>×</button>:<span/>}</div>) : <div style={{padding:18,opacity:.7}}>Aún no hay trades registrados.</div>}
+                          {personalTradeJournal&&projectedRows.length>0&&<div style={{background:'#10243a'}}><div style={{padding:'8px 14px',fontSize:12,fontWeight:850,color:'#93c5fd'}}>TRADES PROYECTADOS · {projectedRows.length} · no forman parte de las estadísticas{projectedRows.length>1000?' · Primeros 1,000 trades futuros visibles.':''}</div>{projectedRows.slice(0,1000).map((r,i)=>({r,number:liveTrades.length+i+1})).reverse().map(({r,number})=>{const selected=showTradeForm&&selectedSlot===r.at;return <button key={r.at} type="button" aria-pressed={selected} onClick={()=>openProjectedJournalTrade(r)} style={{display:'grid',gridTemplateColumns:'.32fr 1.45fr .55fr .6fr 1.2fr .65fr .75fr 32px',gap:8,alignItems:'center',width:'100%',boxSizing:'border-box',textAlign:'left',padding:'11px 14px',fontFamily:'inherit',fontSize:16,lineHeight:'inherit',background:selected?'#214d79':'transparent',color:'#e2e8f0',border:0,borderTop:'1px solid rgba(148,163,184,.10)',boxShadow:selected?'inset 0 0 0 2px #60a5fa':'none',cursor:'pointer'}}><span>{formatPortalNumber(number)}</span><span>{new Date(r.at).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})} NY</span><b>SIM</b><b style={{color:r.type==='CALL'?'#4ade80':'#f87171'}}>{r.type}</b><span>{formatPortalMoney(r.investment)} → {formatPortalMoney(r.balance)}</span><b style={{color:r.result>0?'#4ade80':'#f87171'}}>{tradePct(r.result)}</b><span style={{color:'#93c5fd'}}>{selected?'EDITANDO':'PROYECTADO'}</span><span>{selected?'✓':'↗'}</span></button>})}</div>}{tradeJournalLoading ? <div style={{padding:18,opacity:.7}}>Cargando bitácora...</div> : liveTrades.length ? liveTrades.map((trade, tradeIndex) => <div key={trade.id} style={{ display:'grid', gridTemplateColumns:'.32fr 1.45fr .55fr .6fr 1.2fr .65fr .75fr 32px', gap:8, alignItems:'center', padding:'11px 14px', borderTop:'1px solid rgba(148,163,184,.10)', fontSize:16 }}><span>{formatPortalNumber(liveTrades.length - tradeIndex)}</span><span>{new Date(trade.created_at).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})} NY</span><b>{trade.ticker}</b><b style={{color:trade.option_type==='CALL'?'#4ade80':'#f87171'}}>{trade.option_type}</b><span>{trade.strategy}</span><b style={{color:Number(trade.result_pct)>0?'#4ade80':'#f87171'}}>{tradePct(Number(trade.result_pct))}</b><span>{Number(trade.result_pct)>0?'🟢 Exitoso':Number(trade.result_pct)<0?'🔴 No exitoso':'Neutral'}</span>{(personalTradeJournal || (isChatAdmin && tradeJournalMode==='REAL'))?<button onClick={()=>deleteTradeJournalEntry(trade.id)} title="Eliminar" style={{background:'transparent',border:0,color:'#94a3b8',cursor:'pointer'}}>×</button>:<span/>}</div>) : <div style={{padding:18,opacity:.7}}>Aún no hay trades registrados.</div>}
                           </div>
-                        </div>
+                        </div>}
                       </div>
                       {showTradeForm && (personalTradeJournal || isChatAdmin) ? <div style={{display:'grid',gap:personalTradeJournal&&savedPlan?.active?8:12,alignSelf:'start'}}>
                       <div style={{ border:'1px solid rgba(96,165,250,.18)', borderRadius:14, padding:personalTradeJournal&&savedPlan?.active?10:14, background:'linear-gradient(180deg,rgba(20,39,64,.98),rgba(8,25,45,.98))' }}>
@@ -2915,6 +3104,7 @@ return normalized;
                       </div>
                       </div> : null}
                     </div>
+                    {journalCalendarActive&&<MonthlyTradeCalendar key={JSON.stringify([userEmail,planStrategy])} monthIndex={journalCalendarMonth} onMonthChange={setJournalCalendarMonth} now={raceNow} trades={liveTrades} projected={projectedRows} strategyName={selectedPlanStrategyName||'Estrategia seleccionada'} selectedSlot={selectedSlot} showTradeForm={showTradeForm} loading={tradeJournalLoading} top={journalCalendarTop} right={showTradeForm?362:0} onResize={beginJournalCalendarResize} onResizeKey={journalCalendarResizeKey} onMaximize={()=>setJournalCalendarTop(0)} onList={()=>setJournalHistoryCalendar(false)} onProjected={openProjectedJournalTrade} onDelete={deleteTradeJournalEntry}/>}
                     </div> : (
                       <div ref={simulatorSplitRef} className="mobile-simulator" style={{flex:1,minHeight:0,display:'grid',gridTemplateRows:`auto auto auto ${Math.max(0,simulatorChartHeight)}px 12px minmax(230px,1fr)`,gap:0,alignContent:'start',overflowY:'auto',paddingBottom:0}}>
                         <div style={{border:'1px solid rgba(96,165,250,.18)',borderRadius:14,padding:14,background:'rgba(3,16,32,.72)',marginBottom:12}}>
